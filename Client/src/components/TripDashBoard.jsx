@@ -132,11 +132,11 @@ export default function TripDashboard() {
           const { minCost, maxCost } = calculateCost(r.distance, mode, subMode);
           return (
             <div key={r.id} className="p-2 border rounded">
-              <p>{getModeIcon(subMode)} Route {r.id + 1}</p>
+              <p>{getModeIcon(subMode)} Driving route {r.id + 1}</p>
               <p>
                 Distance: {(r.distance / 1000).toFixed(2)} km, Duration: {Math.round(r.duration / 60)} mins
               </p>
-              <p>Cost: ₹{minCost} - ₹{maxCost}</p>
+              <p>Cost estimate using driving distance: ₹{minCost} - ₹{maxCost}</p>
             </div>
           );
         })}

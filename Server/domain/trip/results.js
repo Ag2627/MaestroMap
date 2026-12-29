@@ -79,7 +79,13 @@ const itineraryActivity = Joi.object({
 });
 
 const shapes = {
-  weather: { schema: Joi.object({ days: Joi.array().items(weatherDaySchema).unique("date").required() }), collection: "days" },
+  weather: {
+    schema: Joi.object({
+      days: Joi.array().items(weatherDaySchema).unique("date").required(),
+      missingDates: Joi.array().items(date).unique(),
+      dayBoundary: Joi.string().valid("time_zone", "provider_offset", "utc"),
+    }), collection: "days",
+  },
   maps: { schema: Joi.object({ alternatives: Joi.array().items(routeSchema).unique("id").required() }), collection: "alternatives" },
   events: { schema: Joi.object({ events: Joi.array().items(eventSchema).required() }), collection: "events" },
   budget: { schema: Joi.object({ items: Joi.array().items(budgetItem).required(), total: moneySchema.allow(null).required() }), collection: "items" },

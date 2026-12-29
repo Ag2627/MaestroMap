@@ -15,12 +15,49 @@ function legacyWeather(day) {
   } : null;
 }
 
-function legacyEvent(event) {
+export function legacyEvent(event, standalone = false) {
   return {
     name: event.name, date: event.date, time: event.localTime ?? event.timeLabel ?? "Not specified",
     venue: event.venue?.name ?? "Unknown Venue", city: event.venue?.city ?? "",
-    country: event.venue?.country ?? "", url: event.url, source: event.attribution,
+    country: event.venue?.country ?? (standalone && event.source.dataset === "local_events" ? "India" : ""),
+    url: event.url, source: event.attribution,
   };
+}
+
+export function toLegacyWeather(result) {
+  if (result.status === "failure" || result.status === "skipped") {
+    return { agent: "WeatherAgent", status: "error", code: result.reason.code, error_message: result.reason.message };
+  }
+  const location = result.resolvedDestination;
+  return {
+    agent: "WeatherAgent", status: "success",
+    data: {
+      location: location ? {
+        name: location.name, lat: location.coordinates.latitude, lon: location.coordinates.longitude,
+        ...(location.countryCode && { country: location.countryCode }),
+      } : null,
+      forecast: result.data.days.map(legacyWeather),
+    },
+  };
+}
+
+export function toLegacyEvents(result) {
+  if (result.status === "failure" || result.status === "skipped") {
+    return { agent: "EventAgent", status: "error", code: result.reason.code, error_message: result.reason.message };
+  }
+  return {
+    agent: "EventAgent", status: "success", data: { events: result.data.events.map((event) => legacyEvent(event, true)) },
+    ...(result.status === "empty" && { message: result.reason.message }),
+  };
+}
+
+export function toLegacyRoutes(result) {
+  return { routes: result.data.alternatives.map((route) => ({
+    ...(route.distanceMeters !== null && { distanceMeters: route.distanceMeters }),
+    ...(route.durationSeconds !== null && { duration: `${route.durationSeconds}s` }),
+    ...(route.geometry && { polyline: { encodedPolyline: route.geometry.value } }),
+    ...(route.description && { description: route.description }),
+  })) };
 }
 
 function formatRoute(route) {
@@ -55,7 +92,7 @@ export function toLegacyPlan(context) {
   const cost = legacyDrivingEstimate(alternatives[0], currency);
   const estimatedCost = cost ? cost.amountMinor / 100 : null;
   const firstWeather = legacyWeather(weather.data?.days[0]);
-  const eventList = events.data?.events.map(legacyEvent) ?? [];
+  const eventList = events.data?.events.map((event) => legacyEvent(event)) ?? [];
   const summary = [
     estimatedCost === null ? "Estimated cost unavailable" : `Estimated Cost: \u20b9${estimatedCost}`,
     `Weather: ${agentStatuses.weather.message ?? firstWeather?.description ?? "No forecast for these dates"}`,

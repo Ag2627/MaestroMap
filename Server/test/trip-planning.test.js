@@ -143,7 +143,7 @@ test("monthly climate estimates use their own source and never masquerade as for
 test("event inventory success is distinct from upstream failure and a usable fallback is partial", async (t) => {
   setEnv(t, { OPENWEATHER_API_KEY: undefined, TICKETMASTER_API_KEY: "fixture-events" });
   const day = dateAfter(1);
-  const input = { destination: { name: "B", coordinates: { latitude: 1, longitude: 2 } }, startDate: day, endDate: day };
+  const input = { destination: { name: "B", coordinates: { latitude: 0, longitude: 0 } }, startDate: day, endDate: day };
   let rows = [];
   const query = { sort: () => query, limit: () => query, maxTimeMS: () => query, setOptions: async () => rows };
   const db = t.mock.method(Event, "find", () => query);
@@ -240,4 +240,29 @@ test("standalone weather, event and route APIs keep their existing DTO shapes", 
   assert.equal(routes[0].polyline.encodedPolyline, "_route?");
   assert.equal(get.mock.callCount(), 2);
   assert.equal(send.mock.callCount(), 1);
+});
+
+
+test("standalone weather and events optionally accept coordinates and timezone and retain their destination label", async (t) => {
+  setEnv(t, { JWT_SECRET: signingFixture, OPENWEATHER_API_KEY: sayWeather, TICKETMASTER_API_KEY: undefined });
+  const day = dateAfter(1);
+  stubEvents(t, [{ name: "Early local event", startDate: new Date(Date.parse(day) - 2 * 3600 * 1000) }]);
+  const get = t.mock.method(axios, "get", async (url, { params }) => {
+    assert.ok(url.endsWith("/forecast/daily"));
+    assert.deepEqual([params.lat, params.lon], [0, 0]);
+    return { data: { list: [forecastDay(day)] } };
+  });
+  const base = await listen(t, createApp({ rateStore: async () => 1 }));
+  const input = { destination: { name: "City", coordinates: { latitude: 0, longitude: 0 } }, startDate: day, endDate: day, timeZone: "Asia/Kolkata" };
+  const weather = await post(base, "/trip/weather", input, bearer());
+  assert.equal(weather.status, 200);
+  const { tripPlan: weatherPlan } = await weather.json();
+  assert.equal(weatherPlan.destination, "City");
+  assert.equal(weatherPlan.weather.data.forecast[0].date, day);
+  const events = await post(base, "/trip/events", input, bearer());
+  assert.equal(events.status, 200);
+  const { tripPlan: eventPlan } = await events.json();
+  assert.equal(eventPlan.destination, "City");
+  assert.equal(eventPlan.event.data.events[0].name, "Early local event");
+  assert.equal(get.mock.callCount(), 1);
 });

@@ -1,47 +1,92 @@
-import { requireEnv } from "../config/env.js";
-import { DAY_MS, inclusiveTripDays } from "../domain/trip/primitives.js";
+import { ApiError } from "../utils/apiError.js";
+import { calendar, shiftDate } from "../domain/trip/calendar.js";
+import { inclusiveTripDays } from "../domain/trip/primitives.js";
+import { normalizeWeather } from "../domain/trip/providerResults.js";
 import { collectedSource } from "../domain/trip/results.js";
-import { agentFailure, providerHttp, upstreamFailure } from "../utils/providerHttp.js";
+import { toLegacyWeather } from "../domain/trip/legacyPlan.js";
+import { agentFailure, providerDeadline, providerHttp, upstreamFailure } from "../utils/providerHttp.js";
+import { geocodingSignal, openWeatherKey, resolveLocation } from "../services/location.js";
 
-export async function collectWeather(destination, startDate, endDate, signal) {
-  const place = typeof destination === "string" ? { name: destination } : destination;
-  const metadata = { sources: [] };
-  const success = (location, forecast) => ({ agent: "WeatherAgent", status: "success", data: { location, forecast }, metadata });
+function productError(status) {
+  if (status === 401 || status === 403) {
+    return new ApiError(502, "weather_access_denied", "OpenWeather denied access to this weather product.");
+  }
+  if (status === 404 || status === 410) {
+    return new ApiError(502, "weather_product_unsupported", "This OpenWeather product is unavailable at its configured endpoint.");
+  }
+}
+
+function monthlyDays(list, dates) {
+  const byMonth = new Map();
+  const duplicates = new Set();
+  const positional = list.length === 12 && list.every((row) => row?.month === undefined);
+  list.forEach((row, index) => {
+    const month = positional ? index + 1 : Number(row?.month);
+    if (!Number.isInteger(month) || month < 1 || month > 12) return;
+    if (byMonth.has(month)) duplicates.add(month);
+    byMonth.set(month, row?.temp);
+  });
+  const usable = ([month, temp]) => !duplicates.has(month)
+    && Number.isFinite(temp?.average_min) && Number.isFinite(temp?.average_max)
+    && temp.average_min <= temp.average_max;
+  const monthlyTemperatures = new Map([...byMonth].filter(usable));
+  if (list.length && !monthlyTemperatures.size) {
+    throw new ApiError(502, "weather_product_unsupported", "The legacy monthly weather endpoint did not return usable monthly averages.");
+  }
+
+  return dates.flatMap((date) => {
+    const month = Number(date.slice(5, 7));
+    const temp = monthlyTemperatures.get(month);
+    if (!temp) return [];
+    return [{
+      date, climateMonth: month, tempMin: temp.average_min, tempMax: temp.average_max,
+      description: `Historical monthly average ${Math.round(temp.average_min)}\u00b0C to ${Math.round(temp.average_max)}\u00b0C`,
+    }];
+  });
+}
+
+export async function getWeather({ destination, startDate, endDate, timeZone }, {
+  signal = AbortSignal.timeout(providerDeadline()), resolution,
+  resolve = resolveLocation, http = providerHttp, getKey = openWeatherKey, now = Date.now,
+} = {}) {
+  const count = inclusiveTripDays(startDate, endDate);
+  const dates = Array.from({ length: count }, (_, index) => shiftDate(startDate, index));
+  const metadata = { sources: [], requestedDates: dates };
+  let resolved;
+  const success = (forecast) => normalizeWeather({ status: "success", data: { forecast }, metadata }, count, resolved);
+  const fail = (error) => normalizeWeather({ ...agentFailure("WeatherAgent", error), metadata }, count, resolved);
 
   try {
-    const { OPENWEATHER_API_KEY: appid } = requireEnv(["OPENWEATHER_API_KEY"]);
-    let location;
-    if (place.coordinates) {
-      location = { name: place.name, lat: place.coordinates.latitude, lon: place.coordinates.longitude };
-    } else {
-      const geo = await providerHttp.get("https://api.openweathermap.org/geo/1.0/direct", {
-        params: { q: place.name, limit: 1, appid }, signal,
-      });
-      metadata.locationSource = collectedSource("OpenWeatherMap", "geocoding");
-      metadata.sources.push(metadata.locationSource);
-      if (!Array.isArray(geo.data)) throw upstreamFailure();
-      if (!geo.data.length) return success(null, []);
-      const { lat, lon, name, country } = geo.data[0] ?? {};
-      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180) {
-        throw upstreamFailure();
-      }
-      location = { lat, lon, name: name || place.name, country };
+    const appid = getKey();
+    if (!appid) {
+      return fail(new ApiError(503, "configuration_missing", "Missing configuration: OPENWEATHER_API_KEY."));
     }
-    metadata.location = location;
-    const { lat, lon } = location;
-    const params = { lat, lon, appid, units: "metric" };
-    const start = new Date(startDate);
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    const daysUntilTrip = (start - today) / DAY_MS;
+    const lookup = await (resolution ?? resolve(destination, { signal: geocodingSignal(signal), http, getKey }));
+    metadata.sources.push(...lookup.sources);
+    metadata.warnings = lookup.warnings;
+    if (lookup.status === "unavailable") {
+      metadata.emptyReason = lookup.reason;
+      return success([]);
+    }
+    if (lookup.status !== "resolved") return fail(new ApiError(502, lookup.reason.code, lookup.reason.message));
 
-    if (daysUntilTrip >= 0 && daysUntilTrip <= 16) {
-      const { data } = await providerHttp.get("https://api.openweathermap.org/data/2.5/forecast/daily", {
-        params: { ...params, cnt: 16 }, signal,
+    resolved = lookup.location;
+    const { latitude: lat, longitude: lon } = resolved.coordinates;
+    const baseOptions = { params: { lat, lon, appid, units: "metric" }, signal, mapStatus: productError };
+    const today = calendar(timeZone).dateAt(now());
+    // Leave one adjacent day to the provider's destination offset when no IANA zone was supplied.
+    const earliest = timeZone ? today : shiftDate(today, -1);
+    const latest = shiftDate(today, timeZone ? 15 : 16);
+
+    if (endDate >= earliest && startDate <= latest) {
+      const { data } = await http.get("https://api.openweathermap.org/data/2.5/forecast/daily", {
+        ...baseOptions, params: { ...baseOptions.params, cnt: 16 },
       });
       metadata.kind = "forecast";
       metadata.sources.push(collectedSource("OpenWeatherMap", "daily_forecast"));
       if (!Array.isArray(data?.list)) throw upstreamFailure();
+      const datesAtDestination = calendar(timeZone, data.city?.timezone ?? data.timezone);
+      metadata.dayBoundary = datesAtDestination.basis;
       const days = [];
       let invalidDates = 0;
       for (const day of data.list) {
@@ -50,46 +95,30 @@ export async function collectWeather(destination, startDate, endDate, signal) {
           invalidDates++;
           continue;
         }
-        const forecastForAt = target.toISOString();
-        const date = forecastForAt.slice(0, 10);
+        const date = datesAtDestination.dateAt(target.getTime());
         if (date < startDate || date > endDate) continue;
         days.push({
-          date, forecastForAt, tempMin: day.temp?.min, tempMax: day.temp?.max,
+          date, forecastForAt: target.toISOString(), tempMin: day.temp?.min, tempMax: day.temp?.max,
           description: day.weather?.[0]?.description,
         });
       }
       metadata.invalidDates = invalidDates;
       if (invalidDates > 0 && invalidDates === data.list.length) throw upstreamFailure();
-      return success(location, days);
+      return success(days);
     }
 
-    const { data } = await providerHttp.get("https://api.openweathermap.org/data/2.5/climate/month", { params, signal });
+    const { data } = await http.get("https://api.openweathermap.org/data/2.5/climate/month", baseOptions);
     metadata.kind = "climate_estimate";
     metadata.sources.push(collectedSource("OpenWeatherMap", "monthly_climate"));
-    if (!Array.isArray(data?.list)) throw upstreamFailure();
-    const forecast = Array.from({ length: inclusiveTripDays(startDate, endDate) }, (_, index) => {
-      const day = new Date(start.getTime() + index * DAY_MS);
-      const temp = data.list[day.getUTCMonth()]?.temp;
-      if (!Number.isFinite(temp?.average_min) || !Number.isFinite(temp?.average_max)) return null;
-      return {
-        date: day.toISOString().slice(0, 10),
-        climateMonth: day.getUTCMonth() + 1,
-        tempMin: temp.average_min,
-        tempMax: temp.average_max,
-        description: `Historical monthly average ${Math.round(temp.average_min)}\u00b0C to ${Math.round(temp.average_max)}\u00b0C`,
-      };
-    }).filter(Boolean);
-    return success(location, forecast);
+    if (!Array.isArray(data?.list)) {
+      throw new ApiError(502, "weather_product_unsupported", "The legacy monthly weather endpoint did not return monthly averages.");
+    }
+    return success(monthlyDays(data.list, dates));
   } catch (error) {
-    return { ...agentFailure("WeatherAgent", error), metadata };
+    return fail(error);
   }
 }
 
-// Standalone weather endpoint keeps its existing envelope and field names.
-export default async function weatherAgent(destination, startDate, endDate, signal) {
-  const { metadata, ...result } = await collectWeather(destination, startDate, endDate, signal);
-  if (result.data) {
-    result.data.forecast = result.data.forecast.map(({ forecastForAt, climateMonth, ...day }) => day);
-  }
-  return result;
+export default async function weatherAgent(destination, startDate, endDate, signal, timeZone) {
+  return toLegacyWeather(await getWeather({ destination, startDate, endDate, timeZone }, { signal }));
 }

@@ -267,7 +267,7 @@ export default function CostEstimator() {
             Route Cost Estimator
           </h1>
           <p className="text-gray-700 flex items-center justify-center gap-2">
-            🚗 Plan your trip with accurate cost predictions
+            🚗 Estimates use driving distances for every mode.
           </p>
         </div>
 

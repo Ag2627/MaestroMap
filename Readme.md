@@ -110,6 +110,10 @@ Photo links use the existing JWT secret with a photo-specific signing prefix. Th
 
 The planner now builds a validated internal trip context and adapts it to the existing dashboard response. [Shared trip context and agent data contracts](docs/trip-context.md) describes the request, result statuses, units, and compatibility boundaries.
 
+## Phase 03 agent services
+
+Weather, Maps and Events use reusable services, and Weather and Ticketmaster share one destination resolution per plan. [Provider service interfaces and limitations](docs/agent-services.md) covers standalone and planning flows, coverage, billing and future MCP registration.
+
 # 🧭 Problem It Solves
 
 ## 🌍 The Real-World Problem

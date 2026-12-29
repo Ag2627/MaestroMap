@@ -20,7 +20,7 @@ export function asProviderError(error) {
   return upstreamFailure();
 }
 
-async function request(send, { signal: parent, ...options } = {}) {
+async function request(send, { signal: parent, mapStatus, ...options } = {}) {
   const timeout = providerDeadline();
   const deadline = AbortSignal.timeout(timeout);
   const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
@@ -33,7 +33,7 @@ async function request(send, { signal: parent, ...options } = {}) {
     if (signal.aborted || ["ECONNABORTED", "ETIMEDOUT"].includes(error?.code)) {
       throw upstreamTimeout();
     }
-    throw upstreamFailure();
+    throw mapStatus?.(error?.response?.status) ?? upstreamFailure();
   }
 }
 

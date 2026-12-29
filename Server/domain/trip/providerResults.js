@@ -39,7 +39,8 @@ export function normalizeWeather(result, durationDays, suppliedLocation) {
   const resolvedDestination = suppliedLocation ?? (raw && resolvedPlace({
     name: raw.name, country: raw.country, coordinates: coordinates(raw.lat, raw.lon), source: meta.locationSource,
   }));
-  const base = { ...resultBase("weather", meta.sources), ...(resolvedDestination && { resolvedDestination }) };
+  const base = { ...resultBase("weather", meta.sources), ...(resolvedDestination && { resolvedDestination }),
+    ...(meta.warnings?.length && { warnings: meta.warnings }) };
   if (result.status === "error") return failure(base, result);
 
   const { forecast } = result.data;
@@ -56,10 +57,13 @@ export function normalizeWeather(result, durationDays, suppliedLocation) {
   }
   const days = [...available.values()].sort((a, b) => a.date.localeCompare(b.date));
   if (forecast.length && !days.length) return failure(base);
-  const data = { days };
+  const data = { days,
+    ...(meta.requestedDates && { missingDates: meta.requestedDates.filter((date) => !available.has(date)) }),
+    ...(meta.dayBoundary && { dayBoundary: meta.dayBoundary }),
+  };
   if (!days.length) return {
     ...base, status: "empty", data,
-    reason: reason("no_weather_for_dates", "No weather data is available for those dates."),
+    reason: meta.emptyReason ?? reason("no_weather_for_dates", "No weather data is available for those dates."),
   };
 
   const limitations = [];
@@ -88,7 +92,8 @@ function publicEventUrl(value) {
 export function normalizeEvents(result) {
   const meta = result.metadata;
   const resolvedDestination = meta.location && resolvedPlace(meta.location);
-  const base = { ...resultBase("events", meta.sources), ...(resolvedDestination && { resolvedDestination }) };
+  const base = { ...resultBase("events", meta.sources), ...(resolvedDestination && { resolvedDestination }),
+    ...(meta.warnings?.length && { warnings: meta.warnings }) };
   if (result.status === "error") return failure(base, result);
 
   const events = [];
@@ -111,6 +116,7 @@ export function normalizeEvents(result) {
   if (!events.length && (result.data.events.length || meta.invalidRows)) return failure(base);
   const data = { events };
   const limitations = meta.ticketmasterUnavailable ? [meta.ticketmasterUnavailable] : [];
+  if (meta.ticketmasterTruncated || meta.localTruncated) limitations.push("Search results reached or may exceed the result cap.");
   if (!events.length) return {
     ...base, status: "empty", data, limitations,
     reason: reason("no_events", "No events found for this location and date range."),
@@ -118,7 +124,7 @@ export function normalizeEvents(result) {
   const incomplete = events.length < result.data.events.length || meta.invalidRows;
   if (incomplete) limitations.push("Some event records lacked usable dates or names.");
   if (meta.ticketmasterFailure) limitations.push("The local inventory was available, but Ticketmaster failed.");
-  return incomplete || meta.ticketmasterFailure
+  return incomplete || meta.ticketmasterFailure || meta.ticketmasterTruncated || meta.localTruncated
     ? { ...base, status: "partial", data, limitations, reason: reason("incomplete_events", "Event coverage is incomplete.") }
     : { ...base, status: "success", data, limitations };
 }
@@ -143,7 +149,7 @@ export function normalizeMaps(result, transportMode) {
     const description = clean(route?.description, 400);
     const missing = Number(distanceMeters === null) + Number(durationSeconds === null);
     return {
-      id: `route-${index + 1}`, transportMode, distanceMeters, durationSeconds, source,
+      id: clean(route?.id, 80) ?? `route-${index + 1}`, transportMode, distanceMeters, durationSeconds, source,
       ...(description && { description }), ...(geometry && { geometry }), availability: ["available", "partial", "unavailable"][missing],
     };
   });

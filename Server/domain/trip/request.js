@@ -5,7 +5,7 @@ const MAX_TRIP_DAYS = 31;
 const DEFAULT_CURRENCY = "INR";
 const DEFAULT_MODE = "DRIVE";
 
-const timeZone = Joi.string().max(100).pattern(/^[A-Za-z][A-Za-z0-9_+/-]*$/).custom((value, helpers) => {
+export const tripTimeZone = Joi.string().max(100).pattern(/^[A-Za-z][A-Za-z0-9_+/-]*$/).custom((value, helpers) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
     return value;
@@ -24,7 +24,7 @@ const options = {
     accommodationStyle: text(80),
     notes: text(400),
   }).min(1),
-  timeZone,
+  timeZone: tripTimeZone,
 };
 
 const fields = {

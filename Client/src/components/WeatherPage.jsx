@@ -129,7 +129,7 @@ export function WeatherPage() {
       if (response.success && response.tripPlan?.weather?.status === "success") {
         const weatherInfo = response.tripPlan.weather.data;
         if (!weatherInfo.forecast.length) {
-          setError("No forecast available for those dates.");
+          setError("No weather data available for those dates.");
           return;
         }
         const transformedForecast = weatherInfo.forecast.map((day) => ({
@@ -171,10 +171,10 @@ export function WeatherPage() {
         {/* Header */}
         <div className="text-center space-y-2">
           <h1 className="text-4xl font-bold bg-gradient-to-r from-orange-500 to-orange-700 bg-clip-text text-transparent">
-            Weather Forecast
+            Trip Weather
           </h1>
           <p className="text-gray-700 flex items-center justify-center gap-2">
-            ☀️ Plan your trip with accurate weather predictions
+            ☀️ Check available forecasts and historical weather estimates
           </p>
         </div>
 
@@ -250,7 +250,7 @@ export function WeatherPage() {
                 disabled={isLoading}
                 className="px-8 py-3 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg hover:from-orange-600 hover:to-orange-700 focus:ring-4 focus:ring-orange-200 transition-all duration-300"
               >
-                {isLoading ? "⏳ Getting Forecast..." : "🔍 Get Weather Forecast"}
+                {isLoading ? "⏳ Getting Weather..." : "🔍 Get Weather"}
               </button>
             </div>
           </CardContent>
@@ -295,7 +295,7 @@ export function WeatherPage() {
           <Card className="shadow-xl bg-white/90 backdrop-blur-md border border-orange-200">
             <CardHeader>
               <CardTitle className="text-2xl font-bold text-gray-800">
-                📆 Forecast for {tripDetails.destination}
+                📆 Weather for {tripDetails.destination}
               </CardTitle>
             </CardHeader>
             <CardContent>

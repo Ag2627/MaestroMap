@@ -1,17 +1,22 @@
 import Event from "./Event.js";
+import { shiftDate } from "../domain/trip/calendar.js";
 
-export function findEvents({ city, startDate, endDate, limit = 50, signal }) {
+export function findEvents({ city, startDate, endDate, startsAfter, endsBefore, exactCity = false, limit = 50, signal }) {
   const filter = {};
-  if (city) filter["venue.city"] = new RegExp(city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-
-  const dateQuery = {};
-  if (startDate) dateQuery.$gte = new Date(startDate);
-  if (endDate) {
-    const endOfDay = new Date(endDate);
-    endOfDay.setUTCHours(23, 59, 59, 999);
-    dateQuery.$lte = endOfDay;
+  if (city) {
+    const literal = city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter["venue.city"] = new RegExp(exactCity ? `^${literal}$` : literal, "i");
   }
-  if (startDate || endDate) filter.startDate = dateQuery;
+
+  const start = startsAfter ?? (startDate && new Date(startDate));
+  const end = endsBefore ?? (endDate && new Date(shiftDate(endDate, 1)));
+  if (end) filter.startDate = { $lt: end };
+  if (start) {
+    filter.$or = [
+      { startDate: { $gte: start } },
+      { startDate: { $lt: start }, endDate: { $gt: start } },
+    ];
+  }
 
   return Event.find(filter).sort({ startDate: 1 }).limit(limit).maxTimeMS(4000).setOptions(signal ? { signal } : {});
 }

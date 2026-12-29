@@ -150,7 +150,7 @@ export default function RoutePlanner() {
             <h1 className="text-2xl font-bold bg-gradient-to-r from-orange-500 to-orange-700 bg-clip-text text-transparent">
             Route Planner
             </h1>
-            <p className="text-sm text-gray-600">Find the best route for your journey.</p>
+            <p className="text-sm text-gray-600">Explore driving routes. Cost estimates use road distance for every mode.</p>
         </div>
 
         <div className="space-y-4 flex-grow">
