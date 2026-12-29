@@ -1,20 +1,13 @@
 import weatherAgent from "../agents/Weather.js";
+import { agentHttpStatus, providerDeadline } from "../utils/providerHttp.js";
+import { sendError } from "../utils/apiError.js";
 
-export const TripWeather = async (req, res) => {
-  try {
-    const { destination, startDate,endDate } = req.body;
-
-    const weather = await weatherAgent(destination, startDate,endDate);
-    const tripPlan = {
-      destination,
-      startDate,
-      endDate,
-      weather,
-    };
-
-    res.json({ success: true, tripPlan });
-  } catch (error) {
-    console.error("Weather Agent error:", error.message);
-    res.status(500).json({ success: false, error: "Trip planning failed" });
+export async function TripWeather(req, res) {
+  const { destination, startDate, endDate } = req.body;
+  const weather = await weatherAgent(destination, startDate, endDate, AbortSignal.timeout(providerDeadline()));
+  const tripPlan = { destination, startDate, endDate, weather };
+  if (weather.status === "error") {
+    return sendError(res, agentHttpStatus(weather.code), weather.code, weather.error_message, { tripPlan });
   }
-};
+  res.json({ success: true, tripPlan });
+}

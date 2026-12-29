@@ -1,8 +1,7 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiPost } from "../lib/api";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
-import axios from "axios";
 
 // Helper function to map a weather description to an emoji icon
 const getWeatherIcon = (description) => {
@@ -125,27 +124,22 @@ export function WeatherPage() {
     setError(null);
     setIsLoading(true);
     try {
-      const API_ENDPOINT = `${API_BASE_URL}/trip/weather`;
-      const formattedStartDate = format(new Date(data.startDate), "yyyy-MM-dd");
-      const formattedEndDate = format(new Date(data.endDate), "yyyy-MM-dd");
-      
-      const response = await axios.post(API_ENDPOINT, {
-        destination: data.destination,
-        startDate: formattedStartDate,
-        endDate: formattedEndDate,
-      });
+      const response = await apiPost("/trip/weather", data);
 
-
-      if (response.data.success && response.data.tripPlan?.weather?.status === "success") {
-        const weatherInfo = response.data.tripPlan.weather.data;
+      if (response.success && response.tripPlan?.weather?.status === "success") {
+        const weatherInfo = response.tripPlan.weather.data;
+        if (!weatherInfo.forecast.length) {
+          setError("No forecast available for those dates.");
+          return;
+        }
         const transformedForecast = weatherInfo.forecast.map((day) => ({
           date: day.date,
           temp: `${Math.round(day.tempMin)}°C / ${Math.round(day.tempMax)}°C`,
           condition: day.description,
           icon: getWeatherIcon(day.description),
-          humidity: day.humidity || Math.floor(Math.random() * 30) + 50,
-          windSpeed: day.windSpeed || Math.floor(Math.random() * 15) + 5,
-          pressure: day.pressure || 1013,
+          humidity: day.humidity ?? null,
+          windSpeed: day.windSpeed ?? null,
+          pressure: day.pressure ?? null,
         }));
         if (weatherInfo.current) {
           setCurrentWeather({
@@ -160,11 +154,11 @@ export function WeatherPage() {
         }
         setWeatherData(transformedForecast);
       } else {
-        const errorMessage = response.data.tripPlan?.weather?.error_message || "An unknown error occurred.";
+        const errorMessage = response.tripPlan?.weather?.error_message || "An unknown error occurred.";
         setError(`⚠️ ${errorMessage}`);
       }
     } catch (err) {
-      setError("❌ Failed to connect to the backend server. Is it running?");
+      setError(err.message);
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -309,12 +303,15 @@ export function WeatherPage() {
                 {weatherData.map((day, index) => (
                   <Card key={index} className="text-center p-4 bg-gradient-to-br from-white to-orange-50 shadow-md">
                     <p className="font-bold text-gray-700 text-sm">
-                      {format(new Date(day.date), "EEE, MMM dd")}
+                      {format(new Date(day.date + "T00:00:00"), "EEE, MMM dd")}
                     </p>
                     <div className="text-4xl my-2">{day.icon}</div>
                     <p className="text-lg font-bold">{day.temp}</p>
                     <p className="text-sm text-gray-600 capitalize">{day.condition}</p>
-                    <p className="text-xs">💧 {day.humidity}% | 💨 {day.windSpeed} km/h</p>
+                    <p className="text-xs">
+                      Humidity: {day.humidity === null ? "unavailable" : `${day.humidity}%`}
+                      {" | Wind: "}{day.windSpeed === null ? "unavailable" : `${day.windSpeed} km/h`}
+                    </p>
                   </Card>
                 ))}
               </div>

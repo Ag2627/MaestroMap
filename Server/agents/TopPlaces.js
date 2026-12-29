@@ -1,16 +1,18 @@
-import { ConfigurationError, requireEnv } from "../config/env.js";
-import axios from "axios";
+import { requireEnv } from "../config/env.js";
+import { providerHttp, asProviderError, providerDeadline, upstreamFailure } from "../utils/providerHttp.js";
+import { googlePlaceResults } from "../utils/placeResults.js";
 import { placePhotoPath } from "./PlacePhoto.js";
 
 // ---------------- Google Places ----------------
 async function fetchGooglePlaces({ lat, lon, radius = 5000, types = ["tourist_attraction"], sort = "rating", limit = 100, apiKey }) {
   let allPlaces = [];
+  const signal = AbortSignal.timeout(providerDeadline());
 
   for (const type of types) {
     const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json`;
     const params = { location: `${lat},${lon}`, radius, type, key: apiKey };
-    const res = await axios.get(url, { params });
-    allPlaces = allPlaces.concat(res.data.results);
+    const res = await providerHttp.get(url, { params, signal });
+    allPlaces = allPlaces.concat(googlePlaceResults(res.data));
   }
 
   // Sort
@@ -34,11 +36,13 @@ const OTM_BASE = "https://api.opentripmap.com/0.1/en";
 async function fetchOTMPlaces({ lat, lon, kinds = "interesting_places", radius = 5000, limit = 20, apiKey }) {
   const radiusUrl = `${OTM_BASE}/places/radius`;
   const params = { lat, lon, kinds, radius, limit, apikey: apiKey };
-  const resp = await axios.get(radiusUrl, { params });
-  const features = resp.data.features || [];
+  const signal = AbortSignal.timeout(providerDeadline());
+  const resp = await providerHttp.get(radiusUrl, { params, signal });
+  if (!Array.isArray(resp.data?.features)) throw upstreamFailure();
+  const features = resp.data.features.slice(0, limit);
 
   const formatted = await Promise.all(
-    features.filter(f => f.properties.name && f.properties.name.trim() !== "").map(async feat => {
+    features.filter(f => f.properties.name && f.properties.name.trim() !== "").map(async (feat, index) => {
       const { properties: props, geometry: geom } = feat;
       const basic = {
         name: props.name,
@@ -47,16 +51,17 @@ async function fetchOTMPlaces({ lat, lon, kinds = "interesting_places", radius =
         xid: props.xid,
         dist: props.dist
       };
-      // Fetch details
+      if (index >= 30) return basic;
+      // Fetch optional details for a bounded subset.
       try {
-        const detailResp = await axios.get(`${OTM_BASE}/places/xid/${props.xid}`, { params: { apikey: apiKey } });
+        const detailResp = await providerHttp.get(`${OTM_BASE}/places/xid/${encodeURIComponent(props.xid)}`, { params: { apikey: apiKey }, signal });
         const detail = detailResp.data;
         basic.wikipedia = detail.wikipedia;
         basic.address = detail.address;
         basic.description = detail.description;
         if (detail.preview && detail.preview.source) basic.image = detail.preview.source;
-      } catch (e) {
-        console.warn("Failed to fetch details for XID:", props.xid);
+      } catch {
+        // Keep the base result when optional enrichment is unavailable.
       }
       return basic;
     })
@@ -69,10 +74,6 @@ async function fetchOTMPlaces({ lat, lon, kinds = "interesting_places", radius =
 export const TopPlaces = async (req, res) => {
   try {
     const { provider = "google", destination, radius = 5000, types = "tourist_attraction", sort = "rating", limit = 50 } = req.body;
-
-    if (!destination || !destination.lat || !destination.lon) {
-      return res.status(400).json({ error: "Destination with lat & lon required" });
-    }
 
     if (provider === "google") {
       const { GOOGLE_MAPS_API_KEY: apiKey } = requireEnv(["GOOGLE_MAPS_API_KEY"]);
@@ -89,8 +90,6 @@ export const TopPlaces = async (req, res) => {
 
     return res.status(400).json({ error: "Invalid provider" });
   } catch (err) {
-    if (err instanceof ConfigurationError) throw err;
-    console.error("Fetch places error.");
-    return res.status(500).json({ error: "Failed to fetch places" });
+    throw asProviderError(err);
   }
 };

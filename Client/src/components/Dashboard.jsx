@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiFetch, listSavedTrips } from "../lib/api";
 // // import { useState, useEffect } from 'react';
 // // // import axios from 'axios'; // 1. REMOVED: No longer needed for API calls.
 // // import { Button } from './ui/button';
@@ -853,12 +853,7 @@ export default function Dashboard({ onLogout }) {
     const fetchTrips = async () => {
       if (!user?.token) { setIsLoading(false); return; }
       try {
-        const res = await fetch(`${API_BASE_URL}/itinerary/my-trips`, {
-          headers: { Authorization: `Bearer ${user.token}` },
-        });
-        if (!res.ok) throw new Error("Failed to fetch your saved trips.");
-        const data = await res.json();
-        setTrips(data.itineraries || []);
+        setTrips(await listSavedTrips());
       } catch (err) {
         toast.error(err.message);
       } finally {
@@ -885,16 +880,18 @@ export default function Dashboard({ onLogout }) {
 
   const performDeletion = async (tripId) => {
     setDeletingId(tripId);
-    const deletePromise = fetch(`${API_BASE_URL}/itinerary/${tripId}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${user.token}` },
-    });
-    await toast.promise(deletePromise, {
-      loading: 'Deleting trip...',
-      success: () => { setTrips(cur => cur.filter(t => t._id !== tripId)); return 'Trip deleted successfully!'; },
-      error: 'Failed to delete trip.',
-    });
-    setDeletingId(null);
+    try {
+      await toast.promise(apiFetch(`/itinerary/${tripId}`, { method: "DELETE" }), {
+        loading: "Deleting trip...",
+        success: "Trip deleted successfully!",
+        error: (error) => error.message,
+      });
+      setTrips((trips) => trips.filter((trip) => trip._id !== tripId));
+    } catch {
+      // The toast shows the API error.
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const handleDeleteTrip = (e, tripId) => {
@@ -925,12 +922,11 @@ export default function Dashboard({ onLogout }) {
     setIsSubmitting(true);
     setSummary(null);
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/plan`, {
+      const res = await apiFetch(`/trip/plan`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
-      if (!res.ok) throw new Error("Failed to plan adventure.");
       const data = await res.json();
       setSummary(data.tripPlan || null);
     } catch (err) {
@@ -1024,8 +1020,9 @@ export default function Dashboard({ onLogout }) {
                 <div className="mt-6 p-4 bg-orange-50 border border-orange-200 rounded-lg text-gray-800">
                   <h4 className="font-semibold mb-2">Adventure Summary:</h4>
                   <p>Estimated Cost: ₹{summary.estimatedCost}</p>
-                  <p>Weather: {summary.agents.weather?.description || "not available"}</p>
-                  <p>Events: {summary.agents.events?.length ? summary.agents.events.slice(0, 3).map(ev => ev.name).join(", ") : "none found"}</p>
+                  <p>Weather: {summary.agents.weather?.description || summary.agentStatuses?.weather?.message || "No forecast"}</p>
+                  <p>Events: {summary.agents.events?.length ? summary.agents.events.slice(0, 3).map(ev => ev.name).join(", ") : summary.agentStatuses?.events?.message || "none found"}</p>
+                  {summary.agentStatuses?.map?.message && <p>Routes: {summary.agentStatuses.map.message}</p>}
                   {summary.agents.map?.length > 0 && (
                     <>
                       <p>Routes: {summary.agents.map.length}</p>

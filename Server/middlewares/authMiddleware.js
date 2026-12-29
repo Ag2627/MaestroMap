@@ -1,27 +1,21 @@
-import { ConfigurationError, requireEnv } from "../config/env.js";
-// middleware/authMiddleware.js
-import jwt from 'jsonwebtoken';
+import jwt from "jsonwebtoken";
+import { requireEnv } from "../config/env.js";
+import { sendError } from "../utils/apiError.js";
 
-export const protect = (req, res, next) => {
-  let token;
-
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+export function protect(req, res, next) {
+  const match = /^Bearer ([^\s]+)$/i.exec(req.get("Authorization") || "");
+  if (match) {
+    const { JWT_SECRET } = requireEnv(["JWT_SECRET"]);
     try {
-      token = req.headers.authorization.split(' ')[1];
-
-      const decoded = jwt.verify(token, requireEnv(["JWT_SECRET"]).JWT_SECRET);
-
-      // Attach the user's payload (which should include the id) to the request
-      req.user = decoded;
-
-      next();
-    } catch (error) {
-      if (error instanceof ConfigurationError) return next(error);
-      return res.status(401).json({ message: 'Not authorized, token failed' });
+      const decoded = jwt.verify(match[1], JWT_SECRET, { algorithms: ["HS256"] });
+      if (Number.isFinite(decoded.exp) && typeof decoded.userid === "string" && /^[a-f\d]{24}$/i.test(decoded.userid)) {
+        req.user = { userid: decoded.userid.toLowerCase(), email: decoded.email };
+        return next();
+      }
+    } catch {
+      // Invalid or expired credentials share one response.
     }
   }
-
-  if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token' });
-  }
-};
+  res.set("WWW-Authenticate", "Bearer");
+  return sendError(res, 401, "authentication_required", "Sign in to continue.");
+}

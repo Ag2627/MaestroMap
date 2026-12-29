@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 import { fetchRoutes, calculateCost, getModeIcon } from "./tripUtils";
@@ -11,6 +12,7 @@ export default function TripDashboard() {
   });
 
   const [routes, setRoutes] = useState([]);
+  const [findingRoutes, setFindingRoutes] = useState(false);
   const [mode, setMode] = useState("PERSONAL");
   const [subMode, setSubMode] = useState("4W");
 
@@ -30,8 +32,15 @@ export default function TripDashboard() {
 
     if (!origin || !destination) return;
 
-    const fetchedRoutes = await fetchRoutes(origin, destination);
-    setRoutes(fetchedRoutes);
+    setFindingRoutes(true);
+    try {
+      setRoutes(await fetchRoutes(origin, destination));
+    } catch (error) {
+      setRoutes([]);
+      toast.error(error.message);
+    } finally {
+      setFindingRoutes(false);
+    }
   };
 
   if (loadError) return <div>Error loading Google Maps</div>;
@@ -110,14 +119,15 @@ export default function TripDashboard() {
 
       <button
         onClick={handlePlanTrip}
+        disabled={findingRoutes}
         className="bg-blue-500 text-white p-2 rounded w-full mt-2"
       >
-        Find Routes
+        {findingRoutes ? "Finding routes..." : "Find Routes"}
       </button>
 
       {/* Routes list */}
       <div className="mt-4 flex flex-col gap-2">
-        {routes.length === 0 && <p>No routes found.</p>}
+        {!findingRoutes && routes.length === 0 && <p>No routes found.</p>}
         {routes.map((r) => {
           const { minCost, maxCost } = calculateCost(r.distance, mode, subMode);
           return (

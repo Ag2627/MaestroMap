@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiFetch } from "../lib/api";
 // src/pages/TripDetails.js
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -21,14 +21,7 @@ export default function TripDetails() {
         return;
       }
       try {
-        const response = await fetch(`${API_BASE_URL}/itinerary/${tripId}`, {
-          headers: {
-            'Authorization': `Bearer ${user.token}`,
-          },
-        });
-        if (!response.ok) {
-          throw new Error('Could not fetch trip details.');
-        }
+        const response = await apiFetch(`/itinerary/${tripId}`);
         const data = await response.json();
         setTrip(data);
       } catch (err) {

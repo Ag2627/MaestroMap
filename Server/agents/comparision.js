@@ -1,11 +1,12 @@
-import { ConfigurationError, requireEnv } from "../config/env.js";
-import axios from 'axios';
+import { ApiError } from "../utils/apiError.js";
+import { requireEnv } from "../config/env.js";
+import { providerHttp, asProviderError, upstreamFailure } from "../utils/providerHttp.js";
 // Assume fetchAndProcessPlaces is correctly imported and can accept a 'types' array.
 import { fetchAndProcessPlaces } from './GooglePlaces.js'; 
 import { generateComparisonPrompt } from '../prompts/comparision.js';
 
 // --- CONSTANTS for better place filtering ---
-const PLACES_TYPES = [,"tourist_attraction","museum", "art_gallery", "park", "zoo", "aquarium", "landmark",];
+const PLACES_TYPES = ["tourist_attraction","museum", "art_gallery", "park", "zoo", "aquarium", "landmark",];
 const UNWANTED_PLACE_KEYWORDS = ["school", "bank", "atm", "college", "university", "post office", "hotel","bar"];
 
 // =================================================================
@@ -21,16 +22,17 @@ const getAiComparison = async (dest1Name, places1, dest2Name, places2, travelTyp
         const prompt = generateComparisonPrompt(dest1Name, places1, dest2Name, places2, travelType);
         
         const requestBody = { contents: [{ parts: [{ text: prompt }] }] };
-        const response = await axios.post(url, requestBody);
+        const response = await providerHttp.post(url, requestBody);
 
         const aiResponseText = response.data.candidates[0].content.parts[0].text;
         const cleanedResponse = aiResponseText.replace(/```json/g, '').replace(/```/g, '').trim();
         
-        return JSON.parse(cleanedResponse);
+        const plan = JSON.parse(cleanedResponse);
+        if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw upstreamFailure();
+        return plan;
 
     } catch (error) {
-        console.error('Gemini comparison request failed.');
-        throw new Error('Could not get comparison from Gemini API.');
+        throw asProviderError(error);
     }
 };
 
@@ -60,9 +62,7 @@ export const planTrip = async (req, res) => {
   try {
     const { destination1, destination2, travelType } = req.body;
 
-    if (!destination1?.lat || !destination2?.lat || !travelType) {
-      return res.status(400).json({ error: 'Requires two destinations (with lat, lon, name) and a travel type.' });
-    }
+
 
     requireEnv(["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY"]);
 
@@ -92,7 +92,7 @@ export const planTrip = async (req, res) => {
 
     // UPDATED: Check the length of the *final* lists.
     if (topPlaces1.length < 3 || topPlaces2.length < 3) { // Ensure we have at least a few places
-      return res.status(404).json({ error: 'Could not find enough relevant attractions for one or both destinations.' });
+      throw new ApiError(404, "insufficient_places", "Could not find enough attractions for one or both destinations.");
     }
 
     // UPDATED: Send the clean, high-quality lists to the AI.
@@ -101,8 +101,6 @@ export const planTrip = async (req, res) => {
     res.status(200).json({ plan: aiAnalysis });
 
   } catch (error) {
-    if (error instanceof ConfigurationError) throw error;
-    console.error("Trip comparison failed.");
-    res.status(500).json({ error: "Could not complete the trip comparison." });
+    throw asProviderError(error);
   }
 };

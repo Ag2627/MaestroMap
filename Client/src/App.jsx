@@ -1,6 +1,6 @@
 import { Toaster } from 'react-hot-toast';
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/AuthContext";
 import LandingPage from './components/LandingPage';
 //import HotelPage from "./components/HotelsPage";  
 import { HotelsFormPage } from './components/HotelsPage.jsx';
@@ -36,7 +36,7 @@ function AppRoutes() {
       <Route path="/verify-email" element={<VerifyEmail />} />
 
       {/* Routes with home button */}
-      <Route element={<AppLayout />}>
+      <Route element={<AppLayout key={user?.id ?? "anonymous"} />}>
         <Route path="/placeshotels" element={<PlacesHotelFood />} />
         <Route path="/generate" element={<ItineraryGenerator />} />
         <Route path="/compare" element={<Comparison />} />
@@ -61,13 +61,13 @@ function AppRoutes() {
 
 function App() {
   return (
-   <AuthProvider>
+    <>
       <Toaster 
         position="top-center" 
         reverseOrder={false}
       />
       <AppRoutes />
-    </AuthProvider>
+    </>
   );
 }
 

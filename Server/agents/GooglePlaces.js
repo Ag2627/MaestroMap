@@ -1,15 +1,17 @@
-import { ConfigurationError, requireEnv } from "../config/env.js";
-import axios from "axios";
+import { requireEnv } from "../config/env.js";
+import { providerHttp, providerDeadline } from "../utils/providerHttp.js";
+import { googlePlaceResults } from "../utils/placeResults.js";
 import { placePhotoPath } from "./PlacePhoto.js";
 
 // Helper 1: getPlaces (No change here)
 export async function getPlaces({ lat, lng, radius = 5000, types = ["tourist_attraction"], apiKey }) {
   let allPlaces = [];
+  const signal = AbortSignal.timeout(providerDeadline());
   for (const type of types) {
     const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json`;
     const params = { location: `${lat},${lng}`, radius, type, key: apiKey };
-    const res = await axios.get(url, { params });
-    allPlaces = allPlaces.concat(res.data.results);
+    const res = await providerHttp.get(url, { params, signal });
+    allPlaces = allPlaces.concat(googlePlaceResults(res.data));
   }
   return allPlaces;
 }
@@ -66,22 +68,6 @@ export const fetchAndProcessPlaces = async ({ destination, radius = 10000, types
 
 
 
-export const GooglePlaces = async (req, res) => {
-  try {
-    const { destination, radius, types, sort, limit } = req.body;
-
-    if (!destination || !destination.lat || !destination.lon) {
-      return res.status(400).json({ error: "Destination with lat & lon required from frontend" });
-    }
-
-    // Call the reusable function
-    const uniquePlaces = await fetchAndProcessPlaces({ destination, radius, types, sort, limit });
-
-    res.json(uniquePlaces);
-
-  } catch (error) {
-    if (error instanceof ConfigurationError) throw error;
-    console.error("Google Places API error.");
-    res.status(500).json({ error: "Google Places fetch error" });
-  }
-};
+export async function GooglePlaces(req, res) {
+  res.json(await fetchAndProcessPlaces(req.body));
+}

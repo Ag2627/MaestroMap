@@ -130,6 +130,13 @@ export function getAccessToken() {
 /**
  * Ensure Travel Planner calendar exists
  */
+async function calendarRequest(url, options) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(15000) });
+  if (response.status === 401) throw new Error("Google Calendar session expired. Reload and reconnect Google Calendar.");
+  if (!response.ok) throw new Error(`Google Calendar request failed (HTTP ${response.status}).`);
+  return response.json();
+}
+
 export async function ensureTravelPlannerCalendar() {
   if (!accessToken) throw new Error("No access token set");
 
@@ -139,13 +146,12 @@ export async function ensureTravelPlannerCalendar() {
   };
 
   // List calendars
-  const listRes = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList", { headers });
-  const listData = await listRes.json();
+  const listData = await calendarRequest("https://www.googleapis.com/calendar/v3/users/me/calendarList", { headers });
   const existing = (listData.items || []).find(c => c.summary === "Travel Planner");
   if (existing) return existing.id;
 
   // Create new calendar
-  const createRes = await fetch("https://www.googleapis.com/calendar/v3/calendars", {
+  const created = await calendarRequest("https://www.googleapis.com/calendar/v3/calendars", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -153,7 +159,6 @@ export async function ensureTravelPlannerCalendar() {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     }),
   });
-  const created = await createRes.json();
   if (created.id) return created.id;
 
   throw new Error("Failed to create Travel Planner calendar");
@@ -164,12 +169,14 @@ export async function ensureTravelPlannerCalendar() {
  */
 export async function insertEvent(calendarId, eventResource) {
   if (!accessToken) throw new Error("No access token set");
-  return fetch(`https://www.googleapis.com/calendar/v3/calendars/${calendarId}/events`, {
+  const event = await calendarRequest(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(eventResource),
-  }).then(res => res.json());
+  });
+  if (!event.id) throw new Error("Google Calendar did not confirm the event was created.");
+  return event;
 }

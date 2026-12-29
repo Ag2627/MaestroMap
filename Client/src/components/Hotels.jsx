@@ -1,4 +1,5 @@
-import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
+import toast from "react-hot-toast";
+import { apiFetch, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
 
@@ -13,10 +14,6 @@ const GOOGLE_TYPES = [
   "bakery",              // bakeries and pastry shops
   "meal_delivery",       // places that deliver food
   "meal_takeaway",       // takeaway/fast food
-  "food",                // general food locations
-  "fine_dining",         // high-end restaurants
-  "fast_food",           // quick-service restaurants
-  "pub",                 // pubs serving food & drinks
 ];
 
 
@@ -56,7 +53,7 @@ export default function Hotels() {
     };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
+      const res = await apiFetch(`/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -90,7 +87,7 @@ export default function Hotels() {
         mapRef.current.fitBounds(bounds);
       }
     } catch (err) {
-      console.error("Fetch error:", err);
+      toast.error(err.message);
       setPlaces([]);
     }
   };

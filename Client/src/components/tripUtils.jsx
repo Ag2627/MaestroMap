@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiFetch } from "../lib/api";
 import polyline from "@mapbox/polyline";
 
 /**
@@ -70,37 +70,32 @@ export const calculateCost = (distanceMeters, mode, subMode) => {
  * Fetches routes from your API, decodes polylines, and ensures duration is numeric (seconds)
  */
 export const fetchRoutes = async (origin, destination) => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/trip/find`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),
+  const res = await apiFetch(`/trip/find`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),
+  });
+
+  const data = await res.json();
+
+  if (!data.routes || data.routes.length === 0) return [];
+
+  return data.routes
+    .filter((r) => r.polyline?.encodedPolyline)
+    .slice(0, 3)
+    .map((r, idx) => {
+      // Normalize duration
+      let durationSeconds = 0;
+      if (r.duration) {
+        if (typeof r.duration === "object" && r.duration.value) durationSeconds = r.duration.value;
+        else if (!isNaN(parseInt(r.duration))) durationSeconds = parseInt(r.duration);
+      }
+
+      return {
+        id: idx,
+        path: polyline.decode(r.polyline.encodedPolyline).map(([lat, lng]) => ({ lat, lng })),
+        distance: r.distanceMeters,
+        duration: durationSeconds,
+      };
     });
-
-    const data = await res.json();
-
-    if (!data.routes || data.routes.length === 0) return [];
-
-    return data.routes
-      .filter((r) => r.polyline?.encodedPolyline)
-      .slice(0, 3)
-      .map((r, idx) => {
-        // Normalize duration
-        let durationSeconds = 0;
-        if (r.duration) {
-          if (typeof r.duration === "object" && r.duration.value) durationSeconds = r.duration.value;
-          else if (!isNaN(parseInt(r.duration))) durationSeconds = parseInt(r.duration);
-        }
-
-        return {
-          id: idx,
-          path: polyline.decode(r.polyline.encodedPolyline).map(([lat, lng]) => ({ lat, lng })),
-          distance: r.distanceMeters,
-          duration: durationSeconds,
-        };
-      });
-  } catch (err) {
-    console.error("Error fetching routes:", err);
-    return [];
-  }
 };

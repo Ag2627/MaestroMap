@@ -1,4 +1,4 @@
-import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
+import { apiFetch, resolvePlacePhoto } from "../lib/api";
 // // src/pages/HotelPage.jsx
 // import React, { useState, useRef } from "react";
 // import axios from "axios";
@@ -737,7 +737,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
         limit: 30,
       };
 
-      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
+      const res = await apiFetch(`/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -768,7 +768,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
 
     } catch (err) {
       console.error("Error fetching hotels:", err);
-      setError("Failed to fetch hotels.");
+      setError(err.message);
     } finally {
       setLoading(false);
     }

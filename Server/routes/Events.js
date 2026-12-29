@@ -1,29 +1,17 @@
 import express from "express";
-import Event from "../models/Event.js";
 import { findEvents } from "../models/findEvents.js";
+import { requestSchemas as schema, validate } from "../middlewares/validation.js";
+import { ApiError } from "../utils/apiError.js";
 
-const router = express.Router();
-
-router.get("/events", async (req, res, next) => {
-  try {
-    const events = await findEvents(req.query);
-    res.status(200).json({ success: true, data: events });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.post("/", async (req, res, next) => {
-  try {
-    const newEvent = new Event(req.body);
-    await newEvent.save();
-    res.status(201).json({ success: true, data: newEvent });
-  } catch (error) {
-    if (error.name === "ValidationError") {
-      return res.status(400).json({ success: false, error: "Invalid event." });
-    }
-    next(error);
-  }
-});
-
-export default router;
+export default function eventRoutes(limit) {
+  const router = express.Router();
+  router.get("/events", limit("public"), validate(schema.events, "query"), async (req, res) => {
+    const events = await findEvents(req.validated.query);
+    res.json({ success: true, data: events });
+  });
+  router.post("/", (req, res, next) => {
+    res.set("Allow", "OPTIONS");
+    next(new ApiError(405, "method_not_allowed", "Event creation is unavailable through this API."));
+  });
+  return router;
+}

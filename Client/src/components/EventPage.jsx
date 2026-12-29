@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiPost } from "../lib/api";
 // // // src/pages/EventPage.jsx
 // // import React, { useState } from "react";
 // // import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +45,7 @@ import { API_BASE_URL } from "../lib/api";
 // //         }
 // //       }
 // //     } catch (err) {
-// //       setError("Failed to connect to the backend server. Is it running?");
+// //       setError(err.message);
 // //       console.error(err);
 // //     } finally {
 // //       setIsLoading(false);
@@ -258,7 +258,6 @@ import React, { useState, useRef, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
-import axios from "axios";
 import { ExternalLink, MapPin, Calendar, Search } from "lucide-react";
 
 // Loading spinner component
@@ -328,15 +327,8 @@ export default function EventPage() {
     setError(null);
     setIsLoading(true);
     try {
-      const API_ENDPOINT = "http://localhost:5000/api/trip/events";
-      const formattedStartDate = format(new Date(tripDetails.startDate), "yyyy-MM-dd");
-      const formattedEndDate = format(new Date(tripDetails.endDate), "yyyy-MM-dd");
-      const response = await axios.post(API_ENDPOINT, {
-        destination: tripDetails.destination,
-        startDate: formattedStartDate,
-        endDate: formattedEndDate,
-      });
-      const eventResponse = response.data.tripPlan?.event;
+      const response = await apiPost("/trip/events", tripDetails);
+      const eventResponse = response.tripPlan?.event;
       if (eventResponse?.status === "success" && eventResponse.data?.events?.length > 0) {
         setEventData(eventResponse.data.events);
       } else {

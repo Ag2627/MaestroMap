@@ -1,42 +1,18 @@
 import { requireEnv } from "../config/env.js";
-import axios from "axios";
+import { providerHttp, upstreamFailure } from "../utils/providerHttp.js";
 
-
-export const getFlightCost = async (origin, destination, currency = "INR") => {
+export async function getFlightCost(origin, destination, currency = "INR") {
   const { TRAVELPAYOUTS_TOKEN } = requireEnv(["TRAVELPAYOUTS_TOKEN"]);
-  try {
-    const response = await axios.get(
-      "https://api.travelpayouts.com/v1/prices/cheap",
-      {
-        params: {
-          origin,        // e.g. "DEL"
-          destination,   // e.g. "BOM"
-          currency,      // INR, USD etc.
-          token: TRAVELPAYOUTS_TOKEN, // 👈 required
-        },
-      }
-    );
-
-    const data = response.data.data;
-
-    if (!data || !data[destination]) {
-      return { price: 0, info: "No flights found" };
-    }
-
-    const flights = Object.values(data[destination]);
-    const cheapest = flights.reduce((prev, curr) =>
-      prev.price < curr.price ? prev : curr
-    );
-
-    return {
-      price: cheapest.price,
-      origin,
-      destination,
-      airline: cheapest.airline || "Unknown",
-      departureDate: cheapest.departure_at || "Unknown",
-    };
-  } catch (err) {
-    console.error("Error fetching flights.");
-    return { price: 0, info: "Error fetching flights" };
-  }
-};
+  const { data } = await providerHttp.get("https://api.travelpayouts.com/v1/prices/cheap", {
+    params: { origin, destination, currency, token: TRAVELPAYOUTS_TOKEN },
+  });
+  if (!data?.data || data.success === false) throw upstreamFailure();
+  const flights = Object.values(data.data[destination] ?? {});
+  const available = flights.filter((flight) => Number.isFinite(flight?.price) && flight.price > 0);
+  if (!available.length) return { price: null, info: "No flights found" };
+  const cheapest = available.reduce((a, b) => a.price <= b.price ? a : b);
+  return {
+    price: cheapest.price, origin, destination,
+    airline: cheapest.airline || "Unknown", departureDate: cheapest.departure_at || "Unknown",
+  };
+}

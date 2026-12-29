@@ -1,32 +1,30 @@
-import { ConfigurationError, requireEnv } from "../config/env.js";
-import axios from "axios";
+import { requireEnv } from "../config/env.js";
+import { providerHttp, asProviderError, providerDeadline, upstreamFailure } from "../utils/providerHttp.js";
 
 const BASE = "https://api.opentripmap.com/0.1/en";
 
 // Fetch places around lat/lon
-async function getPlaces({ lat, lon, kinds = "interesting_places", radius = 5000, limit = 50 }) {
+async function getPlaces({ lat, lon, kinds = "interesting_places", radius = 5000, limit = 50, signal }) {
   const { OPENTRIP_API_KEY: API_KEY } = requireEnv(["OPENTRIP_API_KEY"]);
-  if (!API_KEY) throw new Error("OpenTripMap API key missing");
 
   const url = `${BASE}/places/radius`;
   const params = { lat, lon, kinds, radius, limit, apikey: API_KEY };
-  console.log("DEBUG: OpenTripMap request params:", params);
 
-  const resp = await axios.get(url, { params });
-  return resp.data.features || [];
+  const resp = await providerHttp.get(url, { params, signal });
+  if (!Array.isArray(resp.data?.features)) throw upstreamFailure();
+  return resp.data.features.slice(0, limit);
 }
 
 // Fetch details for a place by XID
-async function getPlaceDetails(xid) {
+async function getPlaceDetails(xid, signal) {
   const { OPENTRIP_API_KEY: API_KEY } = requireEnv(["OPENTRIP_API_KEY"]);
-  const url = `${BASE}/places/xid/${xid}`;
+  const url = `${BASE}/places/xid/${encodeURIComponent(xid)}`;
   const params = { apikey: API_KEY };
 
   try {
-    const resp = await axios.get(url, { params });
+    const resp = await providerHttp.get(url, { params, signal });
     return resp.data;
-  } catch (e) {
-    console.warn("Failed to fetch details for XID:", xid);
+  } catch {
     return {};
   }
 }
@@ -36,18 +34,15 @@ export async function OpenTripPlaces(req, res) {
   try {
     const { destination, radius = 5000, kinds = "interesting_places", limit = 100 } = req.body;
 
-    if (!destination || !destination.lat || !destination.lon) {
-      return res.status(400).json({ error: "Destination with lat & lon required from frontend" });
-    }
-
     const { lat, lon } = destination;
+    const signal = AbortSignal.timeout(providerDeadline());
 
     const places = await getPlaces({
       lat: Number(lat),
       lon: Number(lon),
       kinds,
       radius: Number(radius),
-      limit: Number(limit)
+      limit: Number(limit), signal
     });
 
     // Filter out empty names
@@ -55,7 +50,7 @@ export async function OpenTripPlaces(req, res) {
 
     // Map & fetch details
     const formatted = await Promise.all(
-      filtered.map(async feat => {
+      filtered.map(async (feat, index) => {
         const props = feat.properties;
         const geom = feat.geometry;
         const basic = {
@@ -66,7 +61,7 @@ export async function OpenTripPlaces(req, res) {
           dist: props.dist
         };
 
-        const detail = await getPlaceDetails(props.xid);
+        const detail = index < 30 ? await getPlaceDetails(props.xid, signal) : {};
         basic.wikipedia = detail.wikipedia;
         basic.address = detail.address;
         basic.description = detail.description;
@@ -80,8 +75,6 @@ export async function OpenTripPlaces(req, res) {
     res.json(formatted.slice(0, Number(limit)));
 
   } catch (err) {
-    if (err instanceof ConfigurationError) throw err;
-    console.error("OpenTripMap error:");
-    res.status(500).json({ error: "OpenTripMap fetch error" });
+    throw asProviderError(err);
   }
 }

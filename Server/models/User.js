@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import Joi from "joi";
 
 // ------------------
 // Mongoose Schema
@@ -26,24 +25,10 @@ const userSchema = mongoose.Schema({
     type: Boolean,
     default: false
   },
-  verificationToken: {
-    type: String,
-    default: null
-  }
+  verificationToken: { type: String, select: false }, // Legacy field, cleared on verification or resend.
+  verificationTokenHash: { type: String, select: false, index: true },
+  verificationTokenExpiresAt: Date
 });
-
-export const validateUser = (data) => {
-  const schema = Joi.object({
-    fullname: Joi.string().trim().required(),
-    email: Joi.string().email().lowercase().required(),
-    password: Joi.string().min(6).required().messages({
-        'string.min': 'Password must be at least 6 characters long',
-        'any.required': 'Password is required'
-    })
-  });
-
-  return schema.validate(data);
-};
 
 const User = mongoose.model("User", userSchema);
 export default User;

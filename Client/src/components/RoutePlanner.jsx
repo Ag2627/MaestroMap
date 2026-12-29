@@ -1,4 +1,5 @@
-import { API_BASE_URL } from "../lib/api";
+import toast from "react-hot-toast";
+import { apiFetch } from "../lib/api";
 import { useState, useRef } from "react";
 import {
   GoogleMap,
@@ -93,7 +94,7 @@ export default function RoutePlanner() {
     setIsLoadingRoutes(true);
     setRoutes([]);
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/find`, {
+      const res = await apiFetch(`/trip/find`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),
@@ -108,6 +109,7 @@ export default function RoutePlanner() {
           duration: r.duration,
         }));
         setRoutes(decodedRoutes);
+        if (!decodedRoutes.length) return;
         
         const firstRoute = decodedRoutes[0];
         setOriginLatLng(firstRoute.path[0]);
@@ -122,7 +124,7 @@ export default function RoutePlanner() {
         }, 100);
       }
     } catch (err) {
-      console.error(err);
+      toast.error(err.message);
     } finally {
       setIsLoadingRoutes(false);
       setMapKey(prev => prev + 1); // Refresh map

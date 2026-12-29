@@ -1,3 +1,4 @@
+import { apiFetch, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 
@@ -37,7 +38,7 @@ export default function ItineraryPlanner() {
     };
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/googleplaces`, {
+      const res = await apiFetch(`/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -83,7 +84,7 @@ export default function ItineraryPlanner() {
 
     try {
       const [itineraryResponse, places, hotels, food] = await Promise.all([
-        fetch(`${import.meta.env.VITE_API_BASE_URL}/itinerary/generate`, {
+        apiFetch(`/itinerary/generate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ destination, days }),
@@ -93,9 +94,6 @@ export default function ItineraryPlanner() {
         fetchPlaces(place, FOOD_TYPES, 50),
       ]);
 
-      if (!itineraryResponse.ok) {
-        throw new Error("Failed to generate itinerary.");
-      }
 
       const itineraryData = await itineraryResponse.json();
       setItinerary(itineraryData.itinerary);
@@ -106,7 +104,7 @@ export default function ItineraryPlanner() {
 
     } catch (error) {
       console.error("Trip planning error:", error);
-      alert("There was an error planning your trip. Please try again.");
+      alert(error.message);
     } finally {
       setIsLoading(false);
     }
@@ -124,7 +122,7 @@ export default function ItineraryPlanner() {
       <div className="text-sm text-yellow-600 my-1">
         ⭐ {p.rating || "N/A"} ({p.reviews || 0} reviews)
       </div>
-      {p.photo && <img src={p.photo} alt={p.name} className="mt-2 w-full h-40 object-cover rounded-md border" />}
+      {p.photo && <img src={resolvePlacePhoto(p.photo)} alt={p.name} className="mt-2 w-full h-40 object-cover rounded-md border" />}
       <button
         onClick={() => {
           const query = encodeURIComponent(`${p.name}, ${p.address}`);

@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiFetch } from "../lib/api";
 import { useState, useRef } from "react";
 import { Autocomplete, useJsApiLoader } from "@react-google-maps/api";
 import { useAuth } from "../context/AuthContext";
@@ -169,12 +169,11 @@ export default function CostEstimator() {
     setError(null);
     setRoutes([]);
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/find`, {
+      const res = await apiFetch(`/trip/find`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),
       });
-      if (!res.ok) throw new Error("Failed to fetch routes. Please try again.");
 
       const data = await res.json();
 

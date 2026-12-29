@@ -1,54 +1,56 @@
-import axios from "axios";
+import { providerHttp, agentFailure, upstreamFailure, upstreamTimeout } from "../utils/providerHttp.js";
 import { readEnv } from "../config/env.js";
 import { findEvents } from "../models/findEvents.js";
 
-export default async function eventAgent(destination, startDate, endDate) {
+export default async function eventAgent(destination, startDate, endDate, signal) {
   const ticketmasterKey = readEnv("TICKETMASTER_API_KEY");
   const geocodingKey = readEnv("OPENWEATHER_API_KEY");
-  destination = destination ? destination.trim() : "";
-  startDate = startDate ? startDate.trim() : "";
-  endDate = endDate ? endDate.trim() : "";
   let eventData = [];
-  let ticketmasterFailed = false;
+  let ticketmasterFailure;
 
   if (ticketmasterKey && geocodingKey) {
     try {
-      const geo = await axios.get("https://api.openweathermap.org/geo/1.0/direct", {
-        params: { q: destination, limit: 1, appid: geocodingKey },
+      const geo = await providerHttp.get("https://api.openweathermap.org/geo/1.0/direct", {
+        params: { q: destination, limit: 1, appid: geocodingKey }, signal,
       });
-      if (!geo.data?.length) throw new Error("Destination not found");
-      const { lat, lon } = geo.data[0];
+      if (!Array.isArray(geo.data)) throw upstreamFailure();
+      if (geo.data.length) {
+        const { lat, lon } = geo.data[0];
 
-      const response = await axios.get("https://app.ticketmaster.com/discovery/v2/events.json", {
-        params: {
-          apikey: ticketmasterKey,
-          latlong: `${lat},${lon}`,
-          radius: 50,
-          startDateTime: `${startDate}T00:00:00Z`,
-          endDateTime: `${endDate}T23:59:59Z`,
-        },
-      });
-      const events = response.data._embedded?.events || [];
-      eventData = events.map((event) => ({
-        name: event.name,
-        date: event.dates.start.localDate,
-        time: event.dates.start.localTime || "Not specified",
-        venue: event._embedded?.venues?.[0]?.name || "Unknown Venue",
-        city: event._embedded?.venues?.[0]?.city?.name || "",
-        country: event._embedded?.venues?.[0]?.country?.name || "",
-        url: event.url,
-        source: "Ticketmaster",
-      }));
-    } catch {
-      ticketmasterFailed = true;
-      console.error("Ticketmaster event lookup failed.");
+        const response = await providerHttp.get("https://app.ticketmaster.com/discovery/v2/events.json", {
+          signal,
+          params: {
+            apikey: ticketmasterKey,
+            latlong: `${lat},${lon}`,
+            radius: 50,
+            startDateTime: `${startDate}T00:00:00Z`,
+            endDateTime: `${endDate}T23:59:59Z`,
+          },
+        });
+        if (!response.data || typeof response.data !== "object" || Array.isArray(response.data) || response.data.errors) {
+          throw upstreamFailure();
+        }
+        const events = response.data._embedded?.events || [];
+        eventData = events.map((event) => ({
+          name: event.name,
+          date: event.dates.start.localDate,
+          time: event.dates.start.localTime || "Not specified",
+          venue: event._embedded?.venues?.[0]?.name || "Unknown Venue",
+          city: event._embedded?.venues?.[0]?.city?.name || "",
+          country: event._embedded?.venues?.[0]?.country?.name || "",
+          url: event.url,
+          source: "Ticketmaster",
+        }));
+      }
+    } catch (error) {
+      ticketmasterFailure = error;
     }
   }
 
   if (eventData.length === 0) {
     try {
-      const events = await findEvents({ city: destination, startDate, endDate });
-      eventData = events.map((event) => ({
+      const events = await findEvents({ city: destination, startDate, endDate, signal });
+      eventData = events.filter((event) => event.startDate instanceof Date).map((event) => ({
         name: event.name,
         date: event.startDate.toISOString().split("T")[0],
         time: event.description?.split(" at ")[1] || "Not specified",
@@ -58,13 +60,14 @@ export default async function eventAgent(destination, startDate, endDate) {
         url: event.url,
         source: event.source,
       }));
-    } catch {
-      return { agent: "EventAgent", status: "error", error_message: "Local event lookup unavailable." };
+    } catch (error) {
+      const failure = signal?.aborted || error?.code === 50 ? upstreamTimeout() : upstreamFailure();
+      return agentFailure("EventAgent", ticketmasterFailure ?? failure);
     }
   }
 
-  if (eventData.length === 0 && ticketmasterFailed) {
-    return { agent: "EventAgent", status: "error", error_message: "Ticketmaster event lookup unavailable." };
+  if (eventData.length === 0 && ticketmasterFailure) {
+    return agentFailure("EventAgent", ticketmasterFailure);
   }
   return {
     agent: "EventAgent",

@@ -1,13 +1,16 @@
-import express from 'express';
-import { generateItinerary } from '../agents/Itinerary.js'; 
-import { saveItinerary , getMyTrips,getTripById , deleteTrip } from '../controllers/Itinerary.js';
-import { protect } from '../middlewares/authMiddleware.js';
-// Create a new router instance
-const router = express.Router();
+import express from "express";
+import { generateItinerary } from "../agents/Itinerary.js";
+import { saveItinerary, getMyTrips, getTripById, deleteTrip } from "../controllers/Itinerary.js";
+import { protect } from "../middlewares/authMiddleware.js";
+import { requestSchemas as schema, validate } from "../middlewares/validation.js";
 
-router.post('/generate', generateItinerary);
-router.post('/save', protect, saveItinerary);
-router.get('/my-trips', protect, getMyTrips);
-router.get('/:id', protect, getTripById);
-router.delete('/:id', protect, deleteTrip);
-export default router;
+export default function itineraryRoutes(limit) {
+  const router = express.Router();
+  router.use(protect);
+  router.post("/generate", limit("provider", (req) => req.user.userid), validate(schema.generate), generateItinerary);
+  router.post("/save", validate(schema.savedTrip), saveItinerary);
+  router.get("/my-trips", validate(schema.listTrips, "query"), getMyTrips);
+  router.get("/:id", validate(schema.tripId, "params"), getTripById);
+  router.delete("/:id", validate(schema.tripId, "params"), deleteTrip);
+  return router;
+}

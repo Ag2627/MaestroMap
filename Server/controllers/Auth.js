@@ -1,117 +1,84 @@
-import { requireEnv } from "../config/env.js";
-import User, { validateUser } from "../models/User.js";
-import { hashPassword,matchPassword } from "../utils/hashPassword.js";
+import { createHash, randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
+import { requireEnv } from "../config/env.js";
+import { intSetting } from "../config/protection.js";
+import User from "../models/User.js";
+import { hashPassword, matchPassword } from "../utils/hashPassword.js";
 import { generateVerificationToken, readEmailConfig, sendVerificationEmail } from "../utils/email.js";
+import { ApiError } from "../utils/apiError.js";
 
-// 🔹 Signup
-export const signup = async (req, res, next) => {
+const accepted = "If verification is needed and the details match, a verification email will be sent.";
+const digest = (token) => createHash("sha256").update(token).digest("hex");
+let dummyHash;
+
+function verificationDetails(token) {
+  const ttl = intSetting("EMAIL_VERIFICATION_TTL_SECONDS", 86400, 60, 604800);
+  return { verificationTokenHash: digest(token), verificationTokenExpiresAt: new Date(Date.now() + ttl * 1000) };
+}
+
+async function deliverVerification(user, token, config) {
   try {
-    const { fullname, email, password } = req.body;
-    const { error } = validateUser(req.body);
-    if (error) {
-      return res.status(400).json({ message: error.details[0].message });
-    }
-
-    const emailConfig = readEmailConfig();
-    let user = await User.findOne({ email });
-
-    if (user) {
-      // If user exists and is already verified, inform them
-      if (user.isVerified) {
-        return res.status(400).json({ message: "Email already exists and is verified. Please sign in." });
-      } else {
-        // If user exists but is not verified, resend verification email
-        const verificationToken = generateVerificationToken();
-        user.verificationToken = verificationToken;
-        user.fullname = fullname;
-        user.password = await hashPassword(password); 
-        await user.save();
-        await sendVerificationEmail(email, user.fullname, verificationToken, emailConfig);
-
-        return res.status(200).json({
-          message: "User already exists but is not verified. A new verification email has been sent.",
-          user: { id: user._id, fullname: user.fullname, email: user.email },
-        });
-      }
-    }
-
-    // If no existing user, create a new one
-    const hashedPass = await hashPassword(password);
-    const verificationToken = generateVerificationToken();
-
-    user = await User.create({
-      fullname,
-      email,
-      password: hashedPass,
-      verificationToken,
-    });
-
-    await sendVerificationEmail(email, fullname, verificationToken, emailConfig);
-
-    res.status(201).json({
-      message: "User Registered Successfully. Please check your email to verify.",
-      user: { id: user._id, fullname: user.fullname, email: user.email },
-    });
-  } catch (error) {
-    if (error.name === "ValidationError") {
-      let errorMessage = "Validation failed. Please check your inputs.";
-      if (error.errors.password) {
-        errorMessage = error.errors.password.message;
-      }
-      return res.status(400).json({ message: errorMessage });
-    }
-    next(error);
+    await sendVerificationEmail(user.email, user.fullname, token, config);
+  } catch {
+    console.error("Verification email delivery failed.");
   }
-};
+}
 
-// 🔹 Signin
-export const signin = async (req, res, next) => {
+export async function signup(req, res) {
+  const { fullname, email, password } = req.body;
+  const config = readEmailConfig();
+  const existing = await User.findOne({ email });
+  if (existing) {
+    if (await matchPassword(password, existing.password) && !existing.isVerified) {
+      const token = generateVerificationToken();
+      const user = await User.findOneAndUpdate(
+        { _id: existing._id, isVerified: false, password: existing.password },
+        { $set: verificationDetails(token), $unset: { verificationToken: 1 } },
+        { new: true },
+      );
+      if (user) await deliverVerification(user, token, config);
+    }
+    return res.status(202).json({ message: accepted });
+  }
+
+  const token = generateVerificationToken();
+  const hashedPassword = await hashPassword(password);
+  let user;
   try {
-    const { email, password } = req.body;
-
-    const user = await User.findOne({ email });
-    if (!user) return res.status(400).json({ message: "Invalid email" });
-
-    const isMatch = await matchPassword(password, user.password);
-    if (!isMatch) return res.status(400).json({ message: "Invalid password" });
-
-    if (!user.isVerified) {
-      return res.status(400).json({ message: "Please verify your email first" });
-    }
-
-    const token = jwt.sign(
-      { userid: user._id, email: user.email },
-      requireEnv(["JWT_SECRET"]).JWT_SECRET,
-      { expiresIn: "7d" }
-    );
-
-    res.status(200).json({
-      message: "Signin successful",
-      token,
-      user: { id: user._id, fullname: user.fullname, email: user.email }
-    });
+    user = await User.create({ fullname, email, password: hashedPassword, ...verificationDetails(token) });
   } catch (error) {
-    next(error);
+    if (error.code !== 11000) throw error;
   }
-};
+  if (user) await deliverVerification(user, token, config);
+  return res.status(202).json({ message: accepted });
+}
 
-export const verifyEmail = async (req, res, next) => {
-  try {
-    const { token } = req.query;
-    const user = await User.findOne({ verificationToken: token });
-
-    if (!user) {
-      return res.status(400).json({ message: "Invalid or expired token" });
-    }
-
-    user.isVerified = true;
-    user.verificationToken = null;
-    await user.save();
-
-    return res.status(200).json({ message: "Email verified successfully." });
-
-  } catch (error) {
-    next(error);
+export async function signin(req, res) {
+  const { email, password } = req.body;
+  dummyHash ??= hashPassword(randomBytes(32).toString("hex"));
+  const [user, fallbackHash] = await Promise.all([User.findOne({ email }), dummyHash]);
+  const matches = await matchPassword(password, user?.password ?? fallbackHash);
+  if (!matches || !user?.isVerified) {
+    throw new ApiError(401, "invalid_credentials", "Check your email, password, and email verification status.");
   }
-};
+
+  const token = jwt.sign(
+    { userid: user._id, email: user.email },
+    requireEnv(["JWT_SECRET"]).JWT_SECRET,
+    { algorithm: "HS256", expiresIn: "7d" },
+  );
+  res.json({ message: "Signin successful", token, user: { id: user._id, fullname: user.fullname, email: user.email } });
+}
+
+export async function verifyEmail(req, res) {
+  const user = await User.findOneAndUpdate({
+    isVerified: false,
+    verificationTokenHash: digest(req.validated.query.token),
+    verificationTokenExpiresAt: { $gt: new Date() },
+  }, {
+    $set: { isVerified: true },
+    $unset: { verificationToken: 1, verificationTokenHash: 1, verificationTokenExpiresAt: 1 },
+  });
+  if (!user) throw new ApiError(400, "invalid_verification_token", "Invalid or expired verification link.");
+  res.json({ message: "Email verified successfully." });
+}

@@ -1,135 +1,54 @@
-import { readEnv } from "../config/env.js";
-import axios from "axios";
+import { requireEnv } from "../config/env.js";
+import { agentFailure, providerHttp, upstreamFailure } from "../utils/providerHttp.js";
 
-export default async function weatherAgent(destination, startDate, endDate) {
-  const OPENWEATHER_API_KEY = readEnv("OPENWEATHER_API_KEY");
+const DAY_MS = 86400000;
+
+export default async function weatherAgent(destination, startDate, endDate, signal) {
+  const success = (location, forecast) => ({ agent: "WeatherAgent", status: "success", data: { location, forecast } });
   try {
-    if (!OPENWEATHER_API_KEY) {
+    const { OPENWEATHER_API_KEY: appid } = requireEnv(["OPENWEATHER_API_KEY"]);
+    const geo = await providerHttp.get("https://api.openweathermap.org/geo/1.0/direct", {
+      params: { q: destination, limit: 1, appid }, signal,
+    });
+    if (!Array.isArray(geo.data)) throw upstreamFailure();
+    if (!geo.data.length) return success(null, []);
+    const { lat, lon, name, country } = geo.data[0];
+    const location = { lat, lon, name, country };
+    const params = { lat, lon, appid, units: "metric" };
+    const start = new Date(startDate);
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const daysUntilTrip = (start - today) / DAY_MS;
+
+    if (daysUntilTrip >= 0 && daysUntilTrip <= 16) {
+      const { data } = await providerHttp.get("https://api.openweathermap.org/data/2.5/forecast/daily", {
+        params: { ...params, cnt: 16 }, signal,
+      });
+      if (!Array.isArray(data?.list)) throw upstreamFailure();
+      return success(location, data.list.map((day) => ({
+        date: new Date(day.dt * 1000).toISOString().slice(0, 10),
+        tempMin: day.temp.min,
+        tempMax: day.temp.max,
+        description: day.weather[0].description,
+      })).filter(({ date }) => date >= startDate && date <= endDate));
+    }
+
+    const { data } = await providerHttp.get("https://api.openweathermap.org/data/2.5/climate/month", { params, signal });
+    if (!Array.isArray(data?.list)) throw upstreamFailure();
+    const days = (Date.parse(endDate) - start) / DAY_MS + 1;
+    const forecast = Array.from({ length: days }, (_, index) => {
+      const day = new Date(start.getTime() + index * DAY_MS);
+      const temp = data.list[day.getUTCMonth()]?.temp;
+      if (!Number.isFinite(temp?.average_min) || !Number.isFinite(temp?.average_max)) return null;
       return {
-        agent: "WeatherAgent",
-        status: "error",
-        error_message: "OpenWeatherMap API key not configured",
+        date: day.toISOString().slice(0, 10),
+        tempMin: temp.average_min,
+        tempMax: temp.average_max,
+        description: `Historical monthly average ${Math.round(temp.average_min)}?C to ${Math.round(temp.average_max)}?C`,
       };
-    }
-
-    // 1️⃣ Geocode destination
-    const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
-      destination
-    )}&limit=1&appid=${OPENWEATHER_API_KEY}`;
-    const geoRes = await axios.get(geoUrl);
-
-    if (!geoRes.data || geoRes.data.length === 0) {
-      return {
-        agent: "WeatherAgent",
-        status: "error",
-        error_message: "Destination not found",
-      };
-    }
-
-    const { lat, lon, name, country } = geoRes.data[0];
-
-    // Convert dates
-    const startDay = new Date(startDate);
-    const todayDay = new Date();
-
-
-    startDay.setHours(0,0,0,0);
-    todayDay.setHours(0,0,0,0);
-
-    const diffDays = Math.ceil((startDay - todayDay) / (1000*60*60*24));
-    let forecastData = [];
-
-    if (diffDays >= 0 && diffDays <= 16) {
-      const forecastUrl = `https://api.openweathermap.org/data/2.5/forecast/daily?lat=${lat}&lon=${lon}&cnt=16&appid=${OPENWEATHER_API_KEY}&units=metric`;
-      const forecastRes = await axios.get(forecastUrl);      
-    
-      forecastData = forecastRes.data.list
-  .map(day => ({
-    date: new Date(day.dt * 1000).toISOString().split("T")[0],
-    tempMin: day.temp.min,
-    tempMax: day.temp.max,
-    description: day.weather[0].description
-  }))
-  .filter(d => d.date >= startDate && d.date <= endDate);
-
-    } else {
-      const climateUrl = `https://api.openweathermap.org/data/2.5/climate/month?lat=${lat}&lon=${lon}&appid=${OPENWEATHER_API_KEY}&units=metric`;
-      const climateRes = await axios.get(climateUrl);
-
-      const endDay = new Date(endDate);
-      const tripLength = Math.round((endDay - startDay) / (1000 * 60 * 60 * 24)) + 1;
-
-      if (tripLength > 0 && climateRes.data?.list?.length > 0) {
-        const requestedMonthIndex = startDay.getMonth();
-        const historicalMonthData = climateRes.data.list[requestedMonthIndex];
-
-        if (historicalMonthData) {
-            const tempMin = historicalMonthData.temp.average_min;
-            const tempMax = historicalMonthData.temp.average_max;
-            
-            // Round the temperatures for a cleaner display
-            const roundedMin = Math.round(tempMin);
-            const roundedMax = Math.round(tempMax);
-
-            let climateSummary = `Historically, the average temperature is between ${roundedMin}°C and ${roundedMax}°C.`;
-            let climateDescription = "";
-
-            if (tempMax > 30) {
-              climateDescription = `Expect hot, summer-like weather. ${climateSummary}`;
-            } else if (tempMax >= 20 && tempMax <= 30) {
-              climateDescription = `Expect pleasant and mild weather. ${climateSummary}`;
-            } else if (tempMax >= 10 && tempMax < 20) {
-              climateDescription = `Expect cool weather. ${climateSummary}`;
-            } else {
-              climateDescription = `Expect cold, winter-like weather. ${climateSummary}`;
-            }
-
-            forecastData = Array.from({ length: tripLength }).map((_, idx) => ({
-              date: `Day ${idx + 1} (historical estimate)`,
-              tempMin: tempMin,
-              tempMax: tempMax,
-              description: climateDescription,
-            }));
-        }
-      }
-    }
-
-    if (forecastData.length === 0) {
-      return {
-        agent: "WeatherAgent",
-        status: "error",
-        error_message: "No forecast data available for the selected dates.",
-      };
-    }
-
-
-  
-    //   const climateUrl = `https://api.openweathermap.org/data/2.5/climate/month?lat=${lat}&lon=${lon}&appid=${OPENWEATHER_API_KEY}&units=metric`;
-    //   const climateRes = await axios.get(climateUrl);
-     
-    //   const tripLength = Math.ceil((startDay - todayDay) / (1000*60*60*24)); + 1;
-
-    //   forecastData = Array.from({ length: tripLength }).map((_, idx) => ({
-    //      date: `Day ${idx + 1} (historical avg)`,
-    //      tempMin: climateRes.data.list[0].temp.average_min, 
-    //      tempMax: climateRes.data.list[0].temp.average_max,
-    //      description: "Typical weather (historical average)",
-    //   }));
-    // }
-
-    return {
-      agent: "WeatherAgent",
-      status: "success",
-      data: {
-        location: { name, country, lat, lon },
-        forecast: forecastData,
-      },
-    };
+    }).filter(Boolean);
+    return success(location, forecast);
   } catch (error) {
-    return {
-      agent: "WeatherAgent",
-      status: "error",
-      error_message: "Weather provider unavailable.",
-    };
+    return agentFailure("WeatherAgent", error);
   }
 }

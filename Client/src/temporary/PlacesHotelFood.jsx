@@ -1,4 +1,5 @@
-import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
+import toast from "react-hot-toast";
+import { apiFetch, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 
@@ -36,7 +37,7 @@ export default function GooglePlaces() {
     const bodyData = { destination: { lat: lat(), lon: lng() }, radius: 10000, types: types.join(","), limit: 50 };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
+      const res = await apiFetch(`/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -68,7 +69,7 @@ export default function GooglePlaces() {
             .sort((a, b) => (b.reviews || 0) - (a.reviews || 0))
         : [];
     } catch (err) {
-      console.error("Fetch error:", err);
+      toast.error(err.message);
       return [];
     }
   };

@@ -1,6 +1,7 @@
 import { ConfigurationError, requireEnv } from "../config/env.js";
 import crypto from "node:crypto";
 import nodemailer from "nodemailer";
+import { providerDeadline } from "./providerHttp.js";
 
 // 🔹 Generate Verification Token
 export const generateVerificationToken = () => {
@@ -17,7 +18,14 @@ export function readEmailConfig() {
 }
 
 export const sendVerificationEmail = async (to, fullname, token, { EMAIL_USER, EMAIL_PASS, FRONTEND_URL } = readEmailConfig()) => {
+  const timeout = providerDeadline();
   const transporter = nodemailer.createTransport({
+    connectionTimeout: timeout,
+    greetingTimeout: timeout,
+    socketTimeout: timeout,
+    dnsTimeout: timeout,
+    disableFileAccess: true,
+    disableUrlAccess: true,
     service: "gmail",
     auth: {
       user: EMAIL_USER,
@@ -27,10 +35,11 @@ export const sendVerificationEmail = async (to, fullname, token, { EMAIL_USER, E
 
   const verifyUrl = `${FRONTEND_URL.replace(/\/+$/, "")}/verify-email?token=${token}`;
 
+  const safeName = fullname.replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
   const htmlContent = `
     <div style="font-family: Arial, sans-serif; color: #333;">
       <div style="max-width: 600px; margin: auto; padding: 20px; border: 1px solid #eee; border-radius: 10px; background-color: #fafafa;">
-        <h2 style="color: #4A90E2;">Hello ${fullname},</h2>
+        <h2 style="color: #4A90E2;">Hello ${safeName},</h2>
         <p style="font-size: 16px; line-height: 1.5;">
           Thank you for signing up! Please verify your email address to get started.
         </p>

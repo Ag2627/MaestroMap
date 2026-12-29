@@ -1,4 +1,5 @@
-import { API_BASE_URL } from "../lib/api";
+import toast from "react-hot-toast";
+import { apiFetch } from "../lib/api";
 import { useState, useRef } from "react";
 import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
 
@@ -50,7 +51,7 @@ export default function OpenTripPlaces() {
     };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/opentripplaces`, {
+      const res = await apiFetch(`/trip/opentripplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -89,7 +90,7 @@ export default function OpenTripPlaces() {
         mapRef.current.fitBounds(bounds);
       }
     } catch (err) {
-      console.error("Fetch error:", err);
+      toast.error(err.message);
       setPlaces([]);
     }
   };

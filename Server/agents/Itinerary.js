@@ -1,8 +1,10 @@
-import { ConfigurationError, requireEnv } from "../config/env.js";
-import axios from "axios";
+import { ApiError } from "../utils/apiError.js";
+import { requireEnv } from "../config/env.js";
+import { providerHttp, asProviderError, upstreamFailure } from "../utils/providerHttp.js";
 import { cheap } from "../prompts/cheap.js";
 import { intermediate } from "../prompts/intermediate.js";
 import { luxury } from "../prompts/luxury.js";
+import { googlePlaceResults } from "../utils/placeResults.js";
 import { sortPlaces } from "./GooglePlaces.js";
 // =================================================================================
 // CHANGE #1: Modify getPlaces to accept and use price level filters
@@ -24,13 +26,8 @@ async function getPlaces({ lat, lng, radius, types, apiKey, minprice, maxprice }
     if (minprice !== undefined) params.minprice = minprice;
     if (maxprice !== undefined) params.maxprice = maxprice;
 
-    try {
-      const res = await axios.get(url, { params });
-      return res.data.results;
-    } catch (error) {
-      console.error(`Google Places request failed for type ${type}.`);
-      return [];
-    }
+    const res = await providerHttp.get(url, { params });
+    return googlePlaceResults(res.data);
   });
 
   const results = await Promise.all(promises);
@@ -85,14 +82,13 @@ async function callGenerativeAI(prompt) {
   const { GEMINI_API_KEY: geminiApiKey } = requireEnv(["GEMINI_API_KEY"]);
   const url = `https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`;
   try {
-      const response = await axios.post(url, { contents: [{ parts: [{ text: prompt }] }], });
+      const response = await providerHttp.post(url, { contents: [{ parts: [{ text: prompt }] }], });
       if (!response.data.candidates || response.data.candidates.length === 0) {
           throw new Error("AI response was blocked or empty.");
       }
       return response.data.candidates[0].content.parts[0].text;
   } catch (error) {
-      console.error("Gemini API call failed:");
-      throw new Error("Failed to communicate with the generative AI.");
+      throw asProviderError(error);
   }
 }
 
@@ -104,15 +100,11 @@ export const GooglePlaces = async (req, res) => {
   // ... (this function is correct, no changes needed)
   try {
     const { destination, radius = 5000, types = "tourist_attraction", sort = "rating", limit = 50 } = req.body;
-    if (!destination || !destination.lat || !destination.lon) {
-      return res.status(400).json({ error: "Destination with lat & lon is required." });
-    }
+
     const uniquePlaces = await fetchAndProcessPlaces({ lat: destination.lat, lon: destination.lon, radius, types, sort, limit });
     res.json(uniquePlaces);
   } catch (error) {
-    if (error instanceof ConfigurationError) throw error;
-    console.error("Google Places API error:");
-    res.status(500).json({ error: "An error occurred while fetching Google Places data." });
+    throw asProviderError(error);
   }
 };
 
@@ -125,16 +117,14 @@ export const generateItinerary = async (req, res) => {
         const { destination, days, importType } = req.body;
         const radius = 10000;
 
-        if (!destination || !destination.name || !destination.lat || !destination.lng) {
-            return res.status(400).json({ error: "A valid destination object (name, lat, lng) and number of days are required." });
-        }
+
 
         requireEnv(["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY"]);
         const hotelFetchParams = {
             lat: destination.lat,
             lon: destination.lng,
             radius,
-            types: "hotel,motel,lodging,resort,guest_house",
+            types: "lodging",
             sort: "combined",
             limit: 30, // Fetch a few more to have options after slicing
         };
@@ -158,7 +148,7 @@ export const generateItinerary = async (req, res) => {
                 lat: destination.lat,
                 lon: destination.lng,
                 radius,
-                types: "tourist_attraction,zoo,art_gallery,temple,landmark,park,museum",
+                types: "tourist_attraction,zoo,art_gallery,hindu_temple,park,museum",
                 sort: "combined",
                 limit: 50,
             }),
@@ -199,7 +189,7 @@ export const generateItinerary = async (req, res) => {
 
 
         if (topAttractions.length === 0) {
-            return res.status(404).json({ error: `Could not find enough attractions in ${destination.name} to generate a plan.` });
+            throw new ApiError(404, "insufficient_places", "Could not find enough attractions to generate an itinerary.");
         }
         
         let prompt;
@@ -219,11 +209,10 @@ export const generateItinerary = async (req, res) => {
         const cleanedResponse = aiResponseText.replace(/```json/g, "").replace(/```/g, "").trim();
         const itinerary = JSON.parse(cleanedResponse);
 
+        if (!Array.isArray(itinerary) || !itinerary.length) throw upstreamFailure();
         res.status(200).json({ itinerary });
 
     } catch (error) {
-        if (error instanceof ConfigurationError) throw error;
-        console.error("Itinerary generation failed:");
-        res.status(500).json({ error: "Failed to generate the itinerary. Please try again later." });
+        throw asProviderError(error);
     }
 };

@@ -1,5 +1,5 @@
-import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
-import { useState, useRef } from "react";
+import { apiFetch, resolvePlacePhoto } from "../lib/api";
+import { useEffect, useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
@@ -59,6 +59,7 @@ export default function ItineraryGenerator() {
 
   const destAutoRef = useRef(null);
   const { user } = useAuth();
+  useEffect(() => () => setAccessToken(null), []);
 
   const { isLoaded } = useJsApiLoader({
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
@@ -76,7 +77,7 @@ export default function ItineraryGenerator() {
       limit,
     };
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
+      const res = await apiFetch(`/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -132,22 +133,23 @@ export default function ItineraryGenerator() {
     };
 
     // Use a toast promise for the entire planning process
-    const planPromise = Promise.all([
-      fetch(`${API_BASE_URL}/itinerary/generate`, {
+    const planPromise = Promise.allSettled([
+      apiFetch(`/itinerary/generate`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${user.token}`, // Auth token is crucial
         },
         body: JSON.stringify({ destination, days, importType }),
       }).then(res => {
-        if (!res.ok) throw new Error("Failed to generate itinerary.");
         return res.json();
       }),
       fetchPlaces(place, PLACES_TYPES, 50),
       fetchPlaces(place, HOTELS_TYPES, 50),
       fetchPlaces(place, FOOD_TYPES, 50),
-    ]);
+    ]).then(([generated, ...nearby]) => {
+      if (generated.status === "rejected") throw generated.reason;
+      return [generated.value, ...nearby.map((result) => result.status === "fulfilled" ? result.value : [])];
+    });
 
     toast.promise(planPromise, {
       loading: 'Planning your adventure...',
@@ -175,28 +177,21 @@ export default function ItineraryGenerator() {
 
     setIsSaving(true);
 
-    const savePromise = fetch(`${API_BASE_URL}/itinerary/save`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${user.token}`,
-      },
-      body: JSON.stringify({
-        destinationName: place.name,
-        itineraryData: itinerary,
-      }),
-    }).then(res => {
-      if (!res.ok) throw new Error("Failed to save the itinerary.");
-      return res.json();
-    });
-
-    toast.promise(savePromise, {
-      loading: 'Saving to My Trips...',
-      success: 'Itinerary saved successfully!',
-      error: 'There was an error saving your itinerary.',
-    });
-
-    setIsSaving(false);
+    try {
+      await toast.promise(apiFetch("/itinerary/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ destinationName: place.name, itineraryData: itinerary }),
+      }), {
+        loading: "Saving to My Trips...",
+        success: "Itinerary saved successfully!",
+        error: (error) => error.message,
+      });
+    } catch {
+      // The toast shows the API error.
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSyncToCalendar = async () => {
@@ -256,8 +251,7 @@ ${day.evening_activity || "—"}
 
       toast.success(`Created ${created.length} events in 'Travel Planner'`, { id: "sync" });
     } catch (err) {
-      console.error("Sync error:", err);
-      toast.error("Failed to sync to Google Calendar. See console.", { id: "sync" });
+      toast.error(err.message, { id: "sync" });
     } finally {
       setSyncing(false);
     }

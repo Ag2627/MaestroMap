@@ -1,20 +1,13 @@
 import eventAgent from "../agents/Events.js";
+import { agentHttpStatus, providerDeadline } from "../utils/providerHttp.js";
+import { sendError } from "../utils/apiError.js";
 
-export const EventsController = async (req, res) => {
-  try {
-    const { destination, startDate,endDate } = req.body;
-
-    const event=await eventAgent(destination,startDate,endDate);
-    const tripPlan = {
-      destination,
-      startDate,
-      endDate,
-      event
-    };
-
-    res.json({ success: true, tripPlan });
-  } catch (error) {
-    console.error("Event Agent error:", error.message);
-    res.status(500).json({ success: false, error: "Trip planning failed" });
+export async function EventsController(req, res) {
+  const { destination, startDate, endDate } = req.body;
+  const event = await eventAgent(destination, startDate, endDate, AbortSignal.timeout(providerDeadline()));
+  const tripPlan = { destination, startDate, endDate, event };
+  if (event.status === "error") {
+    return sendError(res, agentHttpStatus(event.code), event.code, event.error_message, { tripPlan });
   }
-};
+  res.json({ success: true, tripPlan });
+}

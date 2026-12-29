@@ -1,4 +1,5 @@
-import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
+import toast from "react-hot-toast";
+import { apiFetch, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
 
@@ -7,9 +8,8 @@ const defaultCenter = { lat: 20.5937, lng: 78.9629 }; // India center
 
 // Hidden types for Google Places
 const GOOGLE_TYPES = [
-  "museums",
+  "museum",
   "art_gallery",
-  "cultural",
   "park",
   "tourist_attraction",
   "water_park",
@@ -52,7 +52,7 @@ export default function GooglePlaces() {
     };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
+      const res = await apiFetch(`/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -86,7 +86,7 @@ export default function GooglePlaces() {
         mapRef.current.fitBounds(bounds);
       }
     } catch (err) {
-      console.error("Fetch error:", err);
+      toast.error(err.message);
       setPlaces([]);
     }
   };

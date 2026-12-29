@@ -1,6 +1,5 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiPost } from "../lib/api";
 import { useState, useRef } from "react";
-import axios from 'axios';
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 import { FaMapMarkerAlt, FaPlaneDeparture, FaUserFriends } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
@@ -69,7 +68,7 @@ export default function TripComparator() {
   };
 
   const handleSubmit = async () => {
-    if (!destination1.lat || !destination2.lat) {
+    if (destination1.lat == null || destination2.lat == null) {
       setError("Please select two valid destinations from the suggestions.");
       return;
     }
@@ -77,10 +76,10 @@ export default function TripComparator() {
     setError(null);
     setTripPlan(null);
     try {
-      const response = await axios.post(`${API_BASE_URL}/trip/plan-trip`, { destination1, destination2, travelType });
-      setTripPlan(response.data.plan);
+      const response = await apiPost("/trip/plan-trip", { destination1, destination2, travelType });
+      setTripPlan(response.plan);
     } catch (err) {
-      setError(err.response?.data?.error || "An unknown error occurred.");
+      setError(err.message);
     } finally {
       setIsLoading(false);
     }

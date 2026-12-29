@@ -1,14 +1,18 @@
 import express from "express";
 import cors from "cors";
-import authRoutes from "./routes/User.js";
+import userRoutes from "./routes/User.js";
 import tripRoutes from "./routes/Trip.js";
 import itineraryRoutes from "./routes/Itinerary.js";
 import eventRoutes from "./routes/Events.js";
 import errorHandler from "./middlewares/errorHandler.js";
+import { sendError } from "./utils/apiError.js";
+import { createRateLimiter } from "./middlewares/rateLimit.js";
 import { readEnv } from "./config/env.js";
 
-export function createApp({ ensureReady } = {}) {
+export function createApp({ ensureReady, rateStore, rateClock, ratePolicies } = {}) {
   const app = express();
+  const limit = createRateLimiter(ratePolicies, { consume: rateStore, now: rateClock });
+  app.disable("x-powered-by");
   const origins = [
     "http://localhost:5173",
     "https://maestro-map.vercel.app",
@@ -21,6 +25,7 @@ export function createApp({ ensureReady } = {}) {
     origin: origins,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     credentials: true,
+    exposedHeaders: ["Retry-After"],
   }));
 
   if (ensureReady) {
@@ -28,19 +33,21 @@ export function createApp({ ensureReady } = {}) {
       try {
         await ensureReady();
         next();
-      } catch (error) {
-        console.error(error.message);
-        res.status(503).json({ message: "MaestroMap is unavailable. Check server configuration and database connectivity." });
+      } catch {
+        console.error("Application readiness check failed.");
+        sendError(res, 503, "service_unavailable", "MaestroMap is unavailable. Check server configuration and database connectivity.");
       }
     });
   }
 
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
-  app.use("/auth", authRoutes);
-  app.use("/trip", tripRoutes);
-  app.use("/itinerary", itineraryRoutes);
-  app.use("/myApi", eventRoutes);
+  app.use("/auth", limit("auth"));
+  app.use(express.json({ limit: "32kb" }));
+  app.use(express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 30 }));
+  app.use("/auth", userRoutes(limit));
+  app.use("/trip", tripRoutes(limit));
+  app.use("/itinerary", itineraryRoutes(limit));
+  app.use("/myApi", eventRoutes(limit));
+  app.use((req, res) => sendError(res, 404, "not_found", "Endpoint not found."));
   app.use(errorHandler);
 
   return app;

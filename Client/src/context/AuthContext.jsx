@@ -1,79 +1,46 @@
-// import React, { createContext, useState, useContext, useEffect } from 'react';
-
-// const AuthContext = createContext(null);
-
-
-// export const AuthProvider = ({ children }) => {
-//   const [user, setUser] = useState(null);
-
-//   useEffect(() => {
-//     const storedToken = localStorage.getItem('token');
-//     const storedUser = localStorage.getItem('user');
-//     if (storedToken && storedUser) {
-//       setUser({ ...JSON.parse(storedUser), token: storedToken });
-//     }
-//   }, []);
-
-//   const login = (userData) => {
-//     localStorage.setItem('token', userData.token);
-//     localStorage.setItem('user', JSON.stringify(userData.user));
-//     setUser(userData);
-//   };
-
-
-//   const logout = () => {
-//     localStorage.removeItem('token');
-//     localStorage.removeItem('user');
-//     setUser(null);
-//   };
-
-//   return (
-//     <AuthContext.Provider value={{ user, login, logout }}>
-//       {children}
-//     </AuthContext.Provider>
-//   );
-// };
-
-
-// export const useAuth = () => {
-//   return useContext(AuthContext);
-// };
-
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import { createContext, useState, useContext, useEffect } from "react";
+import { SESSION_EXPIRED_EVENT } from "../lib/api";
 
 const AuthContext = createContext(null);
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
+function readSession() {
+  const token = localStorage.getItem("token");
+  try {
+    const profile = JSON.parse(localStorage.getItem("user"));
+    return token && profile ? { ...profile, token } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(readSession);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-    if (storedToken && storedUser) {
-      setUser({ ...JSON.parse(storedUser), token: storedToken });
-    }
+    const refresh = () => setUser(readSession());
+    window.addEventListener(SESSION_EXPIRED_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
   }, []);
 
   const login = (data) => {
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('user', JSON.stringify(data.user));
-    // flatten user object with token
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data.user));
     setUser({ ...data.user, token: data.token });
   };
 
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     setUser(null);
   };
 
-  return (
-    <AuthContext.Provider value={{ user, login, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
-};
+  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+}
 
-export const useAuth = () => {
+export function useAuth() {
   return useContext(AuthContext);
-};
+}

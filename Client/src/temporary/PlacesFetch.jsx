@@ -1,3 +1,4 @@
+import { apiFetch, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 import PlacesDisplay from "./PlacesDisplay";
@@ -16,7 +17,6 @@ const GOOGLE_TYPES = [
 const LIBRARIES = ["places"];
 
 // Base URL of backend API
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
 
 export default function PlacesFetch() {
   const { isLoaded } = useJsApiLoader({
@@ -47,18 +47,15 @@ export default function PlacesFetch() {
       limit: 100,
     };
 
-    console.log("📡 Sending request:", bodyData);
 
     try {
-      const res = await fetch(`${apiBaseUrl}/trip/googleplaces`, {
+      const res = await apiFetch("/trip/googleplaces", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
       });
 
-      console.log("✅ Response status:", res.status);
       const data = await res.json();
-      console.log("📦 Received:", data);
 
       if (!Array.isArray(data)) {
         alert("Unexpected server response");
@@ -72,14 +69,14 @@ export default function PlacesFetch() {
           const plat = Number(p.location.lat);
           const plon = Number(p.location.lng);
           if (Number.isNaN(plat) || Number.isNaN(plon)) return null;
-          return { ...p, location: { lat: plat, lng: plon } };
+          return { ...p, photo: resolvePlacePhoto(p.photo), location: { lat: plat, lng: plon } };
         })
         .filter(Boolean)
         .sort((a, b) => (b.reviews || 0) - (a.reviews || 0));
 
       setPlaces(formatted);
     } catch (err) {
-      console.error("Fetch error:", err);
+      alert(err.message);
       setPlaces([]);
     }
   };

@@ -54,6 +54,58 @@ Run `npm test` in `Server` and `npm run lint` plus `npm run build` in `Client` a
 
 Revoke or rotate the credentials associated with `AMADEUS_CLIENT_ID`, `AMADEUS_CLIENT_SECRET`, `TRAVELPAYOUTS_TOKEN`, `STAYAPI_KEY`, and `GOOGLE_MAPS_API_KEY` if they were used with the exposed repository or response paths. Rotate any values that were ever committed in `Server/.env`. Update local and deployed configuration with the replacements. Removing values from the current source does not revoke credentials or remove prior commits.
 
+## Phase 01B API protection
+
+Provider-backed requests require an app JWT in `Authorization: Bearer <token>`. The sign-in response format and the seven-day HS256 token format remain compatible with Phase 01A tokens signed by the same key. Trip ownership comes from the signed `userid` claim. Calendar still uses separate Google consent in the browser.
+
+| Method and endpoint | Access | Limit |
+|---|---|---|
+| `POST /auth/signup`, `POST /auth/signin` | Public | IP and normalized email |
+| `GET /auth/verify-email` | Public with a one-time email token | Auth IP |
+| `POST /trip/plan`, `/trip/weather`, `/trip/events`, `/trip/find` | Authenticated | Provider budget per user |
+| `POST /trip/topplaces`, `/trip/opentripplaces`, `/trip/googleplaces` | Authenticated | Same provider budget |
+| `POST /trip/city-code`, `/trip/top-hotel-price-range`, `/trip/plan-trip`, `/trip/test-flight` | Authenticated | Same provider budget |
+| `POST /itinerary/generate` | Authenticated | Same provider budget |
+| `POST /itinerary/save`, `GET /itinerary/my-trips`, `GET /itinerary/:id`, `DELETE /itinerary/:id` | Authenticated, owner-scoped | Body size and read pagination limits |
+| `GET /myApi/events` | Public, read-only | Public IP |
+| `GET /trip/place-photo` | Signed photo link without an Authorization header | Photo IP and signed link |
+| `POST /myApi/` | Removed, returns `405` | Event ingestion requires direct database authorization |
+
+CORS preflight remains public. Express also serves `HEAD` for the read-only GET routes with the same access checks, except verification explicitly rejects `HEAD`. There is no administrative or internal HTTP route. Use the existing database-authorized ingestion workflow for event records.
+
+### Account transition
+
+Signup returns `202` for both new and existing addresses with the same response message. An unverified account can request a new link by resubmitting its original password to signup. The resend cannot change its name or password. Verification links are one-time and expire after 24 hours by default. MongoDB stores a SHA-256 digest of the random token and an expiry timestamp. Phase 01A plaintext links are invalid under this flow. Verified accounts and saved trips require no migration. If an unverified user no longer knows the original password, use an owner-controlled recovery process that first verifies control of the email address. After rollout, remove the retired `verificationToken` field from old MongoDB documents once rollback to Phase 01A is no longer needed.
+
+### Limits and deployment
+
+All runtime counters use MongoDB fixed windows with atomic updates. Instances sharing the same database and settings share the same counters. `ratebuckets.expiresAt` requires a TTL index with `expireAfterSeconds: 0`. Mongoose creates it with auto-indexing enabled. Provision it before serving traffic if production disables auto-indexing. A storage outage returns `503` for limited endpoints. Fixed windows can allow a burst across a window boundary.
+
+IP policies use the socket peer. The app ignores supplied `X-Forwarded-For` headers. Behind a reverse proxy or Vercel, several visitors may share a peer address and therefore an IP bucket. Keep edge throttling and provider quotas in place and tune public limits based on deployment traffic. User buckets use the verified user ID independent of peer addressing.
+
+| Environment variable | Default |
+|---|---:|
+| `RATE_LIMIT_WINDOW_SECONDS` | 60 |
+| `RATE_LIMIT_AUTH_MAX` | 10 per IP |
+| `RATE_LIMIT_ACCOUNT_MAX` | 5 per normalized email |
+| `RATE_LIMIT_PROVIDER_MAX` | 30 per user across protected provider routes |
+| `RATE_LIMIT_PUBLIC_MAX` | 90 per IP |
+| `RATE_LIMIT_PHOTO_MAX` | 90 per IP |
+| `RATE_LIMIT_PHOTO_TICKET_MAX` | 12 per signed photo link |
+| `PHOTO_TTL_SECONDS` | 300 |
+| `EMAIL_VERIFICATION_TTL_SECONDS` | 86400 |
+| `PROVIDER_TIMEOUT_MS` | 8000 |
+
+Photo links use the existing JWT secret with a photo-specific signing prefix. They expire independently of app JWTs and can be used by anyone holding the URL until expiry. The proxy accepts only a signed Places photo reference and follows a restricted HTTPS Google image redirect. Refresh the Places results if a link has expired. Rotating `JWT_SECRET` invalidates both sessions and photo links.
+
+### Client contract
+
+- Errors include `success: false`, `code`, `message`, and a legacy `error` string. Rate limits return HTTP `429`, `Retry-After` in seconds, and a `retryAfter` field. Missing provider configuration returns `503`, upstream errors `502`, and upstream timeouts `504`.
+- Request bodies are limited to 32 KiB. Travel date windows accept up to 31 inclusive days, itinerary generation accepts one to seven days, and coordinates may be zero. Unsupported fields and invalid values return `400` before a provider call.
+- Existing successful trip response fields remain. `/trip/plan` adds `partial` and `tripPlan.agentStatuses`. It fails if all attempted lookups fail. The driving estimate uses the first returned route at the existing rate, and unavailable estimates or flight fares use `null`. Hotel quote requests sample at most 100 properties and mark incomplete coverage with `partial`.
+- Event reads default to 50 rows and allow up to 100 via `limit`. The saved trip list accepts `limit` and `offset` and returns up to 100 per page, which the dashboard and My Trips fetch automatically.
+- Failed Calendar API calls stop export with an error. Successful inserts before a failure can remain in Google Calendar. Review existing events before retrying, since export still creates events on each run.
+
 # 🧭 Problem It Solves
 
 ## 🌍 The Real-World Problem

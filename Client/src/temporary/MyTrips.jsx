@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../lib/api";
+import { apiFetch, listSavedTrips } from "../lib/api";
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
@@ -81,14 +81,7 @@ export default function MyTrips() {
       }
 
       try {
-        const res = await fetch(
-          `${API_BASE_URL}/itinerary/my-trips`,
-          { headers: { Authorization: `Bearer ${user.token}` } }
-        );
-
-        if (!res.ok) throw new Error("Failed to fetch your saved trips.");
-        const data = await res.json();
-        setTrips(data.itineraries);
+        setTrips(await listSavedTrips());
       } catch (err) {
         toast.error(err.message);
       } finally {
@@ -125,24 +118,18 @@ export default function MyTrips() {
 
   const performDeletion = async (tripId) => {
     setDeletingId(tripId);
-    const deletePromise = fetch(
-      `${API_BASE_URL}/itinerary/${tripId}`,
-      {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${user.token}` },
-      }
-    );
-
-    await toast.promise(deletePromise, {
-      loading: "Deleting trip...",
-      success: () => {
-        setTrips((t) => t.filter((trip) => trip._id !== tripId));
-        return "Trip deleted successfully!";
-      },
-      error: "Failed to delete trip.",
-    });
-
-    setDeletingId(null);
+    try {
+      await toast.promise(apiFetch(`/itinerary/${tripId}`, { method: "DELETE" }), {
+        loading: "Deleting trip...",
+        success: "Trip deleted successfully!",
+        error: (error) => error.message,
+      });
+      setTrips((trips) => trips.filter((trip) => trip._id !== tripId));
+    } catch {
+      // The toast shows the API error.
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   if (isLoading)

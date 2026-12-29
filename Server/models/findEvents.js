@@ -1,8 +1,8 @@
 import Event from "./Event.js";
 
-export function findEvents({ city, startDate, endDate }) {
+export function findEvents({ city, startDate, endDate, limit = 50, signal }) {
   const filter = {};
-  if (city) filter["venue.city"] = new RegExp(city, "i");
+  if (city) filter["venue.city"] = new RegExp(city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 
   const dateQuery = {};
   if (startDate) dateQuery.$gte = new Date(startDate);
@@ -13,5 +13,5 @@ export function findEvents({ city, startDate, endDate }) {
   }
   if (startDate || endDate) filter.startDate = dateQuery;
 
-  return Event.find(filter).sort({ startDate: 1 });
+  return Event.find(filter).sort({ startDate: 1 }).limit(limit).maxTimeMS(4000).setOptions(signal ? { signal } : {});
 }
