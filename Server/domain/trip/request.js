@@ -1,4 +1,5 @@
 import Joi from "joi";
+import { budgetOptionsSchema } from "./budgetContracts.js";
 import { amountMinor, bounded, currency, date, dateRange, location, mapsModes, text, transportMode } from "./primitives.js";
 
 const MAX_TRIP_DAYS = 31;
@@ -19,6 +20,7 @@ const options = {
   transportModes: Joi.array().items(transportMode).min(1).max(6).unique(),
   currency,
   totalBudget: Joi.object({ amountMinor: amountMinor.required() }),
+  budgetOptions: budgetOptionsSchema,
   preferences: Joi.object({
     interests: Joi.array().items(text(80)).min(1).max(10).unique(),
     accommodationStyle: text(80),

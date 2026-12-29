@@ -1,10 +1,11 @@
 import { readRatePolicies } from "./protection.js";
 import connectDB from "./db.js";
-import { ConfigurationError, readCoreConfig, readLocalPort } from "./env.js";
+import { ConfigurationError, readCoreConfig, readLocalPort, readTripPlannerExecution } from "./env.js";
 
 export async function startLocalApp(app, { connect = connectDB, env = process.env } = {}) {
   const port = readLocalPort(env);
   readRatePolicies(env);
+  readTripPlannerExecution(env);
   const { mongoUri } = readCoreConfig(env);
   await connect(mongoUri);
 

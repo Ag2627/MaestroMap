@@ -124,10 +124,13 @@ async function ticketmasterEvents(input, location, key, http, signal, metadata) 
   return appendMatches(records, input, source, metadata);
 }
 
+export const ticketmasterKey = () => readEnv("TICKETMASTER_API_KEY");
+
 export async function getEvents(input, {
   signal = AbortSignal.timeout(providerDeadline()), resolution,
   resolve = resolveLocation, http = providerHttp, findLocal = findEvents,
-  getKey = () => readEnv("TICKETMASTER_API_KEY"),
+  originalCoordinates = namedLocation(input.destination).coordinates,
+  getKey = ticketmasterKey,
 } = {}) {
   const destination = namedLocation(input.destination);
   const key = getKey();
@@ -165,7 +168,7 @@ export async function getEvents(input, {
     }
   } else {
     metadata.ticketmasterUnavailable = "Ticketmaster is not configured. Only the local inventory was searched.";
-    if (destination.coordinates) location = { coordinates: destination.coordinates };
+    if (originalCoordinates) location = { coordinates: originalCoordinates };
   }
 
   if (!events.length && findLocal) {

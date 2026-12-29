@@ -44,14 +44,14 @@ async function memory(t, options = {}, spy) {
   return { client, server };
 }
 
-test("official in-memory transports negotiate the modern revision and discover exactly three restrictive tools", async (t) => {
+test("official in-memory transports negotiate the modern revision and discover exactly four restrictive tools", async (t) => {
   const traffic = [];
   const { client } = await memory(t, {}, traffic);
   assert.equal(client.protocolEra, "modern");
   assert.equal(client.protocolVersion, "2026-07-28");
   assert.ok(client.capabilities.tools);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ["get_events", "get_routes", "get_weather"]);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ["get_events", "get_routes", "get_weather", "optimise_budget"]);
   assert.equal(traffic[0][0], "server/discover");
   assert.ok(traffic.some(([method, version]) => method === "tools/list" && version === client.protocolVersion));
   assert.equal(traffic.some(([method]) => method === "initialize"), false);
@@ -77,7 +77,7 @@ test("a legacy official SDK client still completes initialize and receives struc
   await client.connect(clientTransport);
   assert.equal(client.getProtocolEra(), "legacy");
   assert.equal(client.getNegotiatedProtocolVersion(), "2025-11-25");
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal((await client.listTools()).tools.length, 4);
   const result = await client.callTool({ name: "get_weather", arguments: dates });
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
   assert.equal(result.structuredContent.status, "partial");
@@ -162,7 +162,7 @@ test("MCP input agrees with Joi on dates, timezone, travel mode and coordinates 
 test("unregistered tools fail at protocol level and the connection stays usable", async (t) => {
   const { client } = await memory(t);
   await assert.rejects(client.callTool("get_budget", {}), { code: "protocol_error" });
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal((await client.listTools()).tools.length, 4);
 });
 
 test("provider failure, successful empty events and a historical weather estimate remain distinct", async (t) => {
@@ -320,7 +320,7 @@ test("an actual stdio process serves fixtures over MCP and exits when the client
   const pid = transport.pid;
   assert.ok(pid && pid !== process.pid);
   assert.equal(client.protocolVersion, "2026-07-28");
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal((await client.listTools()).tools.length, 4);
   for (const [name, input] of [["get_weather", dates], ["get_routes", routes], ["get_events", dates]]) {
     const { result, isError } = await client.callTool(name, input);
     assert.equal(isError, false);

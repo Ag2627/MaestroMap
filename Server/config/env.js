@@ -35,6 +35,14 @@ export function readCoreConfig(env = process.env) {
   return { mongoUri: MONGO_URI, jwtSecret: JWT_SECRET };
 }
 
+export function readTripPlannerExecution(env = process.env) {
+  const value = env.TRIP_PLANNER_EXECUTION?.trim() || "direct";
+  if (value !== "direct" && value !== "mcp") {
+    throw new ConfigurationError("TRIP_PLANNER_EXECUTION must be direct or mcp.");
+  }
+  return value;
+}
+
 export function readLocalPort(env = process.env) {
   const value = readEnv("PORT", env) || "5000";
   const port = Number(value);

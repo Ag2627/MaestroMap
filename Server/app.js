@@ -8,6 +8,7 @@ import errorHandler from "./middlewares/errorHandler.js";
 import { sendError } from "./utils/apiError.js";
 import { createRateLimiter } from "./middlewares/rateLimit.js";
 import { readEnv } from "./config/env.js";
+import { tripExecutionHeaders } from "./controllers/Orchestrator.js";
 
 export function createApp({ ensureReady, rateStore, rateClock, ratePolicies } = {}) {
   const app = express();
@@ -25,7 +26,7 @@ export function createApp({ ensureReady, rateStore, rateClock, ratePolicies } = 
     origin: origins,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     credentials: true,
-    exposedHeaders: ["Retry-After"],
+    exposedHeaders: ["Retry-After", ...Object.values(tripExecutionHeaders)],
   }));
 
   if (ensureReady) {

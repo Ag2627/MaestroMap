@@ -112,13 +112,17 @@ The planner now builds a validated internal trip context and adapts it to the ex
 
 ## Phase 03 agent services
 
-Weather, Maps and Events use reusable services, and Weather and Ticketmaster share one destination resolution per plan. [Provider service interfaces and limitations](docs/agent-services.md) covers standalone and planning flows, coverage, billing and future MCP registration.
+Weather, Maps and Events use reusable services, and Weather and Ticketmaster share one destination resolution per plan. [Provider service interfaces and limitations](docs/agent-services.md) covers standalone and planning flows, coverage, billing and MCP tool adapters.
 
 ## Phase 04 local MCP
 
-Run `npm run mcp:demo` from `Server` to discover and invoke the Weather, Maps and Events tools over stdio using offline fixtures. [MCP architecture and setup](docs/mcp-architecture.md) describes local trust, tool contracts and future planner integration.
+Run `npm run mcp:demo` from `Server` to discover and invoke the Weather, Maps and Events tools over stdio using offline fixtures. [MCP architecture and setup](docs/mcp-architecture.md) describes independent stdio and authenticated trip planning.
 
 # 🧭 Problem It Solves
+
+## Phase 05 MCP trip planning
+
+Set `TRIP_PLANNER_EXECUTION=mcp` in the backend environment to opt into private MCP tool invocation for authenticated plans. The default is `direct`. Run `node --test test/mcp-planning.test.js` from `Server` to verify the authenticated path offline.
 
 ## 🌍 The Real-World Problem
 
@@ -223,3 +227,7 @@ By combining **AI intelligence** and **real-time data**, this project:
 ## 🧭 Vision
 
 The **AI Travel Advisor** envisions a future where travelers have a **personal AI companion** that understands their preferences, adapts to real-time changes, and makes travel planning **as easy as chatting with a friend**.
+
+## Phase 06 Budget Agent
+
+Send `budgetOptions` or `totalBudget` to include a budget result in trip planning. The legacy `estimatedCost` stays a transport-only estimate. [Budget Agent contracts and examples](docs/budget-agent.md) explain inputs, fictional comparisons and MCP verification.

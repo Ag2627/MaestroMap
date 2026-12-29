@@ -9,6 +9,7 @@ const MAX_RESULT_BYTES = 960 * 1024;
 const defaultServices = {
   weather: async (input, options) => (await import("../agents/Weather.js")).getWeather(input, options),
   maps: async (input, options) => (await import("../agents/MapAgent.js")).getMaps(input, options),
+  budget: async (input, options) => (await import("../agents/Budget.js")).getBudget(input, options),
   events: async (input, options) => (await import("../agents/Events.js")).getEvents(input, { ...options, findLocal: null }),
 };
 
