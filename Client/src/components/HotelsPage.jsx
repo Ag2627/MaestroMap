@@ -1,3 +1,4 @@
+import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
 // // src/pages/HotelPage.jsx
 // import React, { useState, useRef } from "react";
 // import axios from "axios";
@@ -736,7 +737,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
         limit: 30,
       };
 
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/googleplaces`, {
+      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -870,7 +871,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
               onClick={() => handleHotelClick(h)}
               className={`min-w-[200px] p-2 rounded-md cursor-pointer border transition ${selectedHotel === h ? "bg-blue-100 border-blue-400" : "hover:bg-gray-100"}`}
             >
-              {h.photo && <img src={h.photo} alt={h.name} className="w-full h-28 object-cover rounded-md mb-2" />}
+              {h.photo && <img src={resolvePlacePhoto(h.photo)} alt={h.name} className="w-full h-28 object-cover rounded-md mb-2" />}
               <div className="font-semibold text-sm">{h.name}</div>
               <div className="text-xs text-gray-600">{h.address}</div>
             </div>
@@ -902,7 +903,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
                     <strong className="block">{selectedHotel.name}</strong>
                     <div className="text-sm text-gray-600">{selectedHotel.address}</div>
                     <div className="text-sm text-yellow-600">⭐ {selectedHotel.rating || "N/A"} ({selectedHotel.reviews || 0})</div>
-                    {selectedHotel.photo && <img src={selectedHotel.photo} alt={selectedHotel.name} className="mt-2 w-full rounded-md" />}
+                    {selectedHotel.photo && <img src={resolvePlacePhoto(selectedHotel.photo)} alt={selectedHotel.name} className="mt-2 w-full rounded-md" />}
                     <a
                       href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedHotel.address)}`}
                       target="_blank"

@@ -1,7 +1,8 @@
+import { readEnv } from "../config/env.js";
 import axios from "axios";
 
 export default async function weatherAgent(destination, startDate, endDate) {
-  const OPENWEATHER_API_KEY = process.env.OPENWEATHER_API_KEY;  
+  const OPENWEATHER_API_KEY = readEnv("OPENWEATHER_API_KEY");
   try {
     if (!OPENWEATHER_API_KEY) {
       return {
@@ -12,7 +13,7 @@ export default async function weatherAgent(destination, startDate, endDate) {
     }
 
     // 1️⃣ Geocode destination
-    const geoUrl = `http://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
+    const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
       destination
     )}&limit=1&appid=${OPENWEATHER_API_KEY}`;
     const geoRes = await axios.get(geoUrl);
@@ -52,7 +53,7 @@ export default async function weatherAgent(destination, startDate, endDate) {
   .filter(d => d.date >= startDate && d.date <= endDate);
 
     } else {
-      const climateUrl = `http://api.openweathermap.org/data/2.5/climate/month?lat=${lat}&lon=${lon}&appid=${OPENWEATHER_API_KEY}&units=metric`;
+      const climateUrl = `https://api.openweathermap.org/data/2.5/climate/month?lat=${lat}&lon=${lon}&appid=${OPENWEATHER_API_KEY}&units=metric`;
       const climateRes = await axios.get(climateUrl);
 
       const endDay = new Date(endDate);
@@ -103,7 +104,7 @@ export default async function weatherAgent(destination, startDate, endDate) {
 
 
   
-    //   const climateUrl = `http://api.openweathermap.org/data/2.5/climate/month?lat=${lat}&lon=${lon}&appid=${OPENWEATHER_API_KEY}&units=metric`;
+    //   const climateUrl = `https://api.openweathermap.org/data/2.5/climate/month?lat=${lat}&lon=${lon}&appid=${OPENWEATHER_API_KEY}&units=metric`;
     //   const climateRes = await axios.get(climateUrl);
      
     //   const tripLength = Math.ceil((startDay - todayDay) / (1000*60*60*24)); + 1;
@@ -128,7 +129,7 @@ export default async function weatherAgent(destination, startDate, endDate) {
     return {
       agent: "WeatherAgent",
       status: "error",
-      error_message: error.message,
+      error_message: "Weather provider unavailable.",
     };
   }
 }

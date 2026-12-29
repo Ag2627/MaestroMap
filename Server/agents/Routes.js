@@ -1,3 +1,4 @@
+import { ConfigurationError, requireEnv } from "../config/env.js";
 import axios from "axios";
 
 export const findBestRoutes = async (req, res) => {
@@ -8,6 +9,7 @@ export const findBestRoutes = async (req, res) => {
     }
 
     try {
+        const { GOOGLE_MAPS_API_KEY } = requireEnv(["GOOGLE_MAPS_API_KEY"]);
         const response = await axios.post(
             "https://routes.googleapis.com/directions/v2:computeRoutes",
             {
@@ -19,14 +21,15 @@ export const findBestRoutes = async (req, res) => {
             {
                 headers: {
                     "Content-Type": "application/json",
-                    "X-Goog-Api-Key": process.env.GOOGLE_MAPS_API_KEY,
+                    "X-Goog-Api-Key": GOOGLE_MAPS_API_KEY,
                     "X-Goog-FieldMask": "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.description",
                 },
             }
         );
         res.status(200).json(response.data);
     } catch (error) {
-        console.error("Google API Error:", error.response?.data || error.message);
+        if (error instanceof ConfigurationError) throw error;
+        console.error("Google Routes API error.");
         res.status(500).json({ msg: "Server error while fetching routes" });
     }
 };

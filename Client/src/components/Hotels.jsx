@@ -1,3 +1,4 @@
+import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
 
@@ -55,7 +56,7 @@ export default function Hotels() {
     };
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/googleplaces`, {
+      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -155,7 +156,7 @@ export default function Hotels() {
               <div className="text-sm text-yellow-600">
                 ⭐ {p.rating || "N/A"} ({p.reviews || 0} reviews)
               </div>
-              {p.photo && <img src={p.photo} alt={p.name} className="mt-2 w-full rounded-md border" />}
+              {p.photo && <img src={resolvePlacePhoto(p.photo)} alt={p.name} className="mt-2 w-full rounded-md border" />}
             </div>
           ))}
         </div>
@@ -202,7 +203,7 @@ export default function Hotels() {
         ⭐ {selectedPlace.rating || "N/A"} ({selectedPlace.reviews || 0} reviews)
       </div>
       {selectedPlace.photo && (
-        <img src={selectedPlace.photo} alt={selectedPlace.name} className="mt-2 w-full rounded-md" />
+        <img src={resolvePlacePhoto(selectedPlace.photo)} alt={selectedPlace.name} className="mt-2 w-full rounded-md" />
       )}
       {/* View in Maps button */}
       <a

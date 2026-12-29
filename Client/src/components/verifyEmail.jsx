@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 import { useEffect, useState, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
@@ -30,7 +31,7 @@ function VerifyEmail() {
   const location = useLocation();
   const navigate = useNavigate();
   const effectRan = useRef(false);
-  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+  const apiBaseUrl = API_BASE_URL;
 
   useEffect(() => {
     if (effectRan.current === true) {

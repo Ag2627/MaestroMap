@@ -1,3 +1,4 @@
+import { ConfigurationError, requireEnv } from "../config/env.js";
 import axios from 'axios';
 // Assume fetchAndProcessPlaces is correctly imported and can accept a 'types' array.
 import { fetchAndProcessPlaces } from './GooglePlaces.js'; 
@@ -11,9 +12,9 @@ const UNWANTED_PLACE_KEYWORDS = ["school", "bank", "atm", "college", "university
 // SECTION 1: AI SERVICE LOGIC (INTERNAL HELPER)
 // =================================================================
 const getAiComparison = async (dest1Name, places1, dest2Name, places2, travelType) => {
+    const { GEMINI_API_KEY: apiKey } = requireEnv(["GEMINI_API_KEY"]);
     // This function remains the same.
     try {
-        const apiKey = process.env.GEMINI_API_KEY;
         // NOTE: Make sure the model name is correct for your key. 'gemini-pro' is more common.
         const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
 
@@ -28,7 +29,7 @@ const getAiComparison = async (dest1Name, places1, dest2Name, places2, travelTyp
         return JSON.parse(cleanedResponse);
 
     } catch (error) {
-        console.error('Error with Gemini API:', error.response ? error.response.data : error.message);
+        console.error('Gemini comparison request failed.');
         throw new Error('Could not get comparison from Gemini API.');
     }
 };
@@ -62,6 +63,8 @@ export const planTrip = async (req, res) => {
     if (!destination1?.lat || !destination2?.lat || !travelType) {
       return res.status(400).json({ error: 'Requires two destinations (with lat, lon, name) and a travel type.' });
     }
+
+    requireEnv(["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY"]);
 
     // UPDATED: Pass the PLACES_TYPES to get a wider variety of interesting places.
     const [places1, places2] = await Promise.all([
@@ -98,7 +101,8 @@ export const planTrip = async (req, res) => {
     res.status(200).json({ plan: aiAnalysis });
 
   } catch (error) {
-    console.error("Trip planning error:", error.message);
-    res.status(500).json({ error: error.message || 'An internal server error occurred.' });
+    if (error instanceof ConfigurationError) throw error;
+    console.error("Trip comparison failed.");
+    res.status(500).json({ error: "Could not complete the trip comparison." });
   }
 };

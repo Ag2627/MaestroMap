@@ -1,10 +1,11 @@
+import { ConfigurationError, requireEnv } from "../config/env.js";
 import axios from "axios";
 
 const BASE = "https://api.opentripmap.com/0.1/en";
 
 // Fetch places around lat/lon
 async function getPlaces({ lat, lon, kinds = "interesting_places", radius = 5000, limit = 50 }) {
-  const API_KEY = process.env.OPENTRIP_API_KEY;
+  const { OPENTRIP_API_KEY: API_KEY } = requireEnv(["OPENTRIP_API_KEY"]);
   if (!API_KEY) throw new Error("OpenTripMap API key missing");
 
   const url = `${BASE}/places/radius`;
@@ -17,7 +18,7 @@ async function getPlaces({ lat, lon, kinds = "interesting_places", radius = 5000
 
 // Fetch details for a place by XID
 async function getPlaceDetails(xid) {
-  const API_KEY = process.env.OPENTRIP_API_KEY;
+  const { OPENTRIP_API_KEY: API_KEY } = requireEnv(["OPENTRIP_API_KEY"]);
   const url = `${BASE}/places/xid/${xid}`;
   const params = { apikey: API_KEY };
 
@@ -79,7 +80,8 @@ export async function OpenTripPlaces(req, res) {
     res.json(formatted.slice(0, Number(limit)));
 
   } catch (err) {
-    console.error("OpenTripMap error:", err.message || err);
+    if (err instanceof ConfigurationError) throw err;
+    console.error("OpenTripMap error:");
     res.status(500).json({ error: "OpenTripMap fetch error" });
   }
 }

@@ -1,10 +1,11 @@
+import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FaMapMarkerAlt, FaCalendarAlt, FaBookOpen, FaPlaneDeparture, FaCar } from "react-icons/fa"
-import { useGoogleLogin } from "@react-oauth/google";
+import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
 import { setAccessToken, ensureTravelPlannerCalendar, insertEvent } from "../utils/GoogleCalendar";
 
 import ItineraryDisplay from "./ItineraryDisplay"; 
@@ -16,6 +17,31 @@ const FOOD_TYPES = ["restaurant", "cafe", "bakery", "bar"];
 const UNWANTED_PLACE_TYPES = new Set(["school", "college", "university", "bank", "atm", "finance", "post_office"]);
 const UNWANTED_PLACE_KEYWORDS = ["school", "bank", "atm", "college", "university", "post office"];
 const libraries = ["places"];
+
+const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+const calendarConfigured = googleClientId && !/^<[^>]+>$/.test(googleClientId);
+
+function CalendarConnectButton({ connected, onConnect }) {
+  const login = useGoogleLogin({
+    scope: "https://www.googleapis.com/auth/calendar",
+    onSuccess: ({ access_token }) => {
+      setAccessToken(access_token);
+      onConnect(true);
+      toast.success("Connected to Google Calendar!");
+    },
+    onError: () => toast.error("Failed to connect Google account."),
+  });
+
+  return (
+    <button
+      onClick={() => login()}
+      className={`w-full py-3 font-semibold rounded-md transition ${connected ? "bg-blue-200 text-blue-800 cursor-default" : "bg-blue-600 text-white hover:bg-blue-700"}`}
+      disabled={connected}
+    >
+      {connected ? "Google Connected" : "Connect Google Calendar"}
+    </button>
+  );
+}
 
 export default function ItineraryGenerator() {
   // --- UNIFIED STATE from both components ---
@@ -39,20 +65,6 @@ export default function ItineraryGenerator() {
     libraries,
   });
 
-  // Google OAuth login
-  const login = useGoogleLogin({
-    scope: "https://www.googleapis.com/auth/calendar",
-    onSuccess: tokenResponse => {
-      setAccessToken(tokenResponse.access_token);
-      setIsConnectedToGoogle(true);
-      toast.success("Connected to Google Calendar!");
-    },
-    onError: err => {
-      console.error("Google login error:", err);
-      toast.error("Failed to connect Google account.");
-    },
-  });
-
   // --- HELPER FUNCTION to fetch nearby places with updated filtering ---
   const fetchPlaces = async (place, types, limit) => {
     if (!place?.geometry) return [];
@@ -64,7 +76,7 @@ export default function ItineraryGenerator() {
       limit,
     };
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/googleplaces`, {
+      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -121,7 +133,7 @@ export default function ItineraryGenerator() {
 
     // Use a toast promise for the entire planning process
     const planPromise = Promise.all([
-      fetch(`${import.meta.env.VITE_API_BASE_URL}/itinerary/generate`, {
+      fetch(`${API_BASE_URL}/itinerary/generate`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -163,7 +175,7 @@ export default function ItineraryGenerator() {
 
     setIsSaving(true);
 
-    const savePromise = fetch(`${import.meta.env.VITE_API_BASE_URL}/itinerary/save`, {
+    const savePromise = fetch(`${API_BASE_URL}/itinerary/save`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -262,7 +274,7 @@ ${day.evening_activity || "—"}
       <div className="text-sm text-yellow-600 my-1">
         ⭐ {p.rating || "N/A"} ({p.reviews || 0} reviews)
       </div>
-      {p.photo && <img src={p.photo} alt={p.name} className="mt-2 w-full h-40 object-cover rounded-md border" />}
+      {p.photo && <img src={resolvePlacePhoto(p.photo)} alt={p.name} className="mt-2 w-full h-40 object-cover rounded-md border" />}
       <button
         onClick={() => {
           const query = encodeURIComponent(`${p.name}, ${p.address}`);
@@ -411,13 +423,13 @@ ${day.evening_activity || "—"}
 
                 {/* Google Calendar Actions */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <button
-                    onClick={() => login()}
-                    className={`w-full py-3 font-semibold rounded-md transition ${isConnectedToGoogle ? "bg-blue-200 text-blue-800 cursor-default" : "bg-blue-600 text-white hover:bg-blue-700"}`}
-                    disabled={isConnectedToGoogle}
-                  >
-                    {isConnectedToGoogle ? "Google Connected" : "Connect Google Calendar"}
-                  </button>
+                  {calendarConfigured ? (
+                    <GoogleOAuthProvider clientId={googleClientId}>
+                      <CalendarConnectButton connected={isConnectedToGoogle} onConnect={setIsConnectedToGoogle} />
+                    </GoogleOAuthProvider>
+                  ) : (
+                    <p className="self-center text-sm text-gray-600">Google Calendar is not configured.</p>
+                  )}
                   <button
                     onClick={handleSyncToCalendar}
                     disabled={syncing || !isConnectedToGoogle}

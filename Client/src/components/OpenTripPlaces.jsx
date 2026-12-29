@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 import { useState, useRef } from "react";
 import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
 
@@ -49,7 +50,7 @@ export default function OpenTripPlaces() {
     };
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/opentripplaces`, {
+      const res = await fetch(`${API_BASE_URL}/trip/opentripplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),

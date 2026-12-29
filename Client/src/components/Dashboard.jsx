@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 // // import { useState, useEffect } from 'react';
 // // // import axios from 'axios'; // 1. REMOVED: No longer needed for API calls.
 // // import { Button } from './ui/button';
@@ -852,7 +853,7 @@ export default function Dashboard({ onLogout }) {
     const fetchTrips = async () => {
       if (!user?.token) { setIsLoading(false); return; }
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/itinerary/my-trips`, {
+        const res = await fetch(`${API_BASE_URL}/itinerary/my-trips`, {
           headers: { Authorization: `Bearer ${user.token}` },
         });
         if (!res.ok) throw new Error("Failed to fetch your saved trips.");
@@ -884,7 +885,7 @@ export default function Dashboard({ onLogout }) {
 
   const performDeletion = async (tripId) => {
     setDeletingId(tripId);
-    const deletePromise = fetch(`${import.meta.env.VITE_API_BASE_URL}/itinerary/${tripId}`, {
+    const deletePromise = fetch(`${API_BASE_URL}/itinerary/${tripId}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${user.token}` },
     });
@@ -924,7 +925,7 @@ export default function Dashboard({ onLogout }) {
     setIsSubmitting(true);
     setSummary(null);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/plan`, {
+      const res = await fetch(`${API_BASE_URL}/trip/plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
         body: JSON.stringify(formData)

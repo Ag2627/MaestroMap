@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 // // // src/pages/EventPage.jsx
 // // import React, { useState } from "react";
 // // import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -164,7 +165,7 @@
 //       if (eventResponse?.status === "success" && eventResponse.data?.events?.length > 0) {
 //         setEventData(eventResponse.data.events);
 //       } else {
-//         setError(eventResponse?.message || "No events found for the selected destination and dates.");
+//         setError(eventResponse?.error_message || eventResponse?.message || "No events found for the selected destination and dates.");
 //       }
 //     } catch (err) {
 //       setError("Failed to connect to the backend server. Is it running?");

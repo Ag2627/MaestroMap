@@ -1,4 +1,6 @@
+import { ConfigurationError, requireEnv } from "../config/env.js";
 import axios from "axios";
+import { placePhotoPath } from "./PlacePhoto.js";
 
 // ---------------- Google Places ----------------
 async function fetchGooglePlaces({ lat, lon, radius = 5000, types = ["tourist_attraction"], sort = "rating", limit = 100, apiKey }) {
@@ -22,9 +24,7 @@ async function fetchGooglePlaces({ lat, lon, radius = 5000, types = ["tourist_at
     reviews: p.user_ratings_total || 0,
     address: p.vicinity || "",
     location: p.geometry?.location || {},
-    photo: p.photos?.[0]
-      ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${p.photos[0].photo_reference}&key=${apiKey}`
-      : null
+    photo: placePhotoPath(p.photos?.[0]?.photo_reference)
   }));
 }
 
@@ -75,21 +75,22 @@ export const TopPlaces = async (req, res) => {
     }
 
     if (provider === "google") {
-      const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+      const { GOOGLE_MAPS_API_KEY: apiKey } = requireEnv(["GOOGLE_MAPS_API_KEY"]);
       const typeArray = types.split(",");
       const places = await fetchGooglePlaces({ lat: destination.lat, lon: destination.lon, radius, types: typeArray, sort, limit, apiKey });
       return res.json(places);
     }
 
     if (provider === "opentripmap") {
-      const apiKey = process.env.OPENTRIP_API_KEY;
+      const { OPENTRIP_API_KEY: apiKey } = requireEnv(["OPENTRIP_API_KEY"]);
       const places = await fetchOTMPlaces({ lat: destination.lat, lon: destination.lon, radius, kinds: types, limit, apiKey });
       return res.json(places);
     }
 
     return res.status(400).json({ error: "Invalid provider" });
   } catch (err) {
-    console.error("Fetch places error:", err.message || err);
+    if (err instanceof ConfigurationError) throw err;
+    console.error("Fetch places error.");
     return res.status(500).json({ error: "Failed to fetch places" });
   }
 };

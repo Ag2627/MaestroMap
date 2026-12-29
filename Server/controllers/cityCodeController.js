@@ -1,3 +1,4 @@
+import { ConfigurationError } from "../config/env.js";
 import { getCityCode } from "../agents/cityCodeService.js";
 
 export async function fetchCityCode(req, res) {
@@ -10,7 +11,8 @@ export async function fetchCityCode(req, res) {
 
     res.json(cityData);
   } catch (err) {
-    console.error(err);
+    if (err instanceof ConfigurationError) throw err;
+    console.error("City code lookup failed.");
     res.status(500).json({ error: "Failed to fetch city code" });
   }
 }

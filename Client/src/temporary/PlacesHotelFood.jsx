@@ -1,3 +1,4 @@
+import { API_BASE_URL, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 
@@ -35,7 +36,7 @@ export default function GooglePlaces() {
     const bodyData = { destination: { lat: lat(), lon: lng() }, radius: 10000, types: types.join(","), limit: 50 };
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/googleplaces`, {
+      const res = await fetch(`${API_BASE_URL}/trip/googleplaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyData),
@@ -98,7 +99,7 @@ export default function GooglePlaces() {
         <div className="font-semibold text-gray-800 truncate">{p.name}</div>
         <div className="text-sm text-gray-600 truncate">{p.address}</div>
         <div className="text-sm text-yellow-600 my-1">⭐ {p.rating || "N/A"} ({p.reviews || 0} reviews)</div>
-        {p.photo && <img src={p.photo} alt={p.name} className="mt-2 w-full h-40 object-cover rounded-md border" />}
+        {p.photo && <img src={resolvePlacePhoto(p.photo)} alt={p.name} className="mt-2 w-full h-40 object-cover rounded-md border" />}
       </div>
       <button
         onClick={() => {

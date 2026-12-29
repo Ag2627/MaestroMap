@@ -1,7 +1,8 @@
+import { requireEnv } from "../config/env.js";
 import User, { validateUser } from "../models/User.js";
 import { hashPassword,matchPassword } from "../utils/hashPassword.js";
 import jwt from "jsonwebtoken";
-import { generateVerificationToken, sendVerificationEmail } from "../utils/email.js";
+import { generateVerificationToken, readEmailConfig, sendVerificationEmail } from "../utils/email.js";
 
 // 🔹 Signup
 export const signup = async (req, res, next) => {
@@ -12,6 +13,7 @@ export const signup = async (req, res, next) => {
       return res.status(400).json({ message: error.details[0].message });
     }
 
+    const emailConfig = readEmailConfig();
     let user = await User.findOne({ email });
 
     if (user) {
@@ -25,7 +27,7 @@ export const signup = async (req, res, next) => {
         user.fullname = fullname;
         user.password = await hashPassword(password); 
         await user.save();
-        await sendVerificationEmail(email, user.fullname, verificationToken); 
+        await sendVerificationEmail(email, user.fullname, verificationToken, emailConfig);
 
         return res.status(200).json({
           message: "User already exists but is not verified. A new verification email has been sent.",
@@ -45,7 +47,7 @@ export const signup = async (req, res, next) => {
       verificationToken,
     });
 
-    await sendVerificationEmail(email, fullname, verificationToken);
+    await sendVerificationEmail(email, fullname, verificationToken, emailConfig);
 
     res.status(201).json({
       message: "User Registered Successfully. Please check your email to verify.",
@@ -80,7 +82,7 @@ export const signin = async (req, res, next) => {
 
     const token = jwt.sign(
       { userid: user._id, email: user.email },
-      process.env.JWT_SECRET,
+      requireEnv(["JWT_SECRET"]).JWT_SECRET,
       { expiresIn: "7d" }
     );
 

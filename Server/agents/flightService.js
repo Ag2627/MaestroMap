@@ -1,8 +1,9 @@
+import { requireEnv } from "../config/env.js";
 import axios from "axios";
 
-const TRAVELPAYOUTS_TOKEN = "58f6883b4d1abb7c8c61effeda62bebe"; // put the token you got from dashboard
 
 export const getFlightCost = async (origin, destination, currency = "INR") => {
+  const { TRAVELPAYOUTS_TOKEN } = requireEnv(["TRAVELPAYOUTS_TOKEN"]);
   try {
     const response = await axios.get(
       "https://api.travelpayouts.com/v1/prices/cheap",
@@ -35,7 +36,7 @@ export const getFlightCost = async (origin, destination, currency = "INR") => {
       departureDate: cheapest.departure_at || "Unknown",
     };
   } catch (err) {
-    console.error("Error fetching flights:", err.response?.data || err.message);
+    console.error("Error fetching flights.");
     return { price: 0, info: "Error fetching flights" };
   }
 };

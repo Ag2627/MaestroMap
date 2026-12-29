@@ -1,3 +1,7 @@
+import { pathToFileURL } from "node:url";
+import mongoose from "mongoose";
+import connectDB from "../config/db.js";
+import { requireEnv } from "../config/env.js";
 import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import Event from '../models/Event.js';
@@ -134,4 +138,14 @@ export default async function runScraper() {
 }
 
 // Run the scraper
-runScraper();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    try {
+        await connectDB(requireEnv(["MONGO_URI"]).MONGO_URI);
+        await runScraper();
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+    } finally {
+        await mongoose.disconnect();
+    }
+}

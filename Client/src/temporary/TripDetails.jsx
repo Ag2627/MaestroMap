@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 // src/pages/TripDetails.js
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -20,7 +21,7 @@ export default function TripDetails() {
         return;
       }
       try {
-        const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/itinerary/${tripId}`, {
+        const response = await fetch(`${API_BASE_URL}/itinerary/${tripId}`, {
           headers: {
             'Authorization': `Bearer ${user.token}`,
           },

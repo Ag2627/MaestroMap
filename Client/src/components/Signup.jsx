@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 // import React, { useState } from 'react';
 // import { Link, useNavigate } from 'react-router-dom'; 
 
@@ -162,7 +163,7 @@ const Signup = () => {
     setIsSuccess(false); // Reset success state
 
     try {
-      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+      const apiBaseUrl = API_BASE_URL;
       const response = await fetch(`${apiBaseUrl}/auth/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 import { useState, useRef } from "react";
 import axios from 'axios';
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
@@ -76,7 +77,7 @@ export default function TripComparator() {
     setError(null);
     setTripPlan(null);
     try {
-      const response = await axios.post(`${import.meta.env.VITE_API_BASE_URL}/trip/plan-trip`, { destination1, destination2, travelType });
+      const response = await axios.post(`${API_BASE_URL}/trip/plan-trip`, { destination1, destination2, travelType });
       setTripPlan(response.data.plan);
     } catch (err) {
       setError(err.response?.data?.error || "An unknown error occurred.");

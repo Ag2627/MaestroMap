@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 import polyline from "@mapbox/polyline";
 
 /**
@@ -70,7 +71,7 @@ export const calculateCost = (distanceMeters, mode, subMode) => {
  */
 export const fetchRoutes = async (origin, destination) => {
   try {
-    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/find`, {
+    const res = await fetch(`${API_BASE_URL}/trip/find`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),

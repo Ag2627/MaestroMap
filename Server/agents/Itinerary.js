@@ -1,3 +1,4 @@
+import { ConfigurationError, requireEnv } from "../config/env.js";
 import axios from "axios";
 import { cheap } from "../prompts/cheap.js";
 import { intermediate } from "../prompts/intermediate.js";
@@ -27,7 +28,7 @@ async function getPlaces({ lat, lng, radius, types, apiKey, minprice, maxprice }
       const res = await axios.get(url, { params });
       return res.data.results;
     } catch (error) {
-      console.error(`Error fetching type ${type}:`, error.response?.data?.error_message || error.message);
+      console.error(`Google Places request failed for type ${type}.`);
       return [];
     }
   });
@@ -44,7 +45,7 @@ async function getPlaces({ lat, lng, radius, types, apiKey, minprice, maxprice }
 // CHANGE #2: Modify fetchAndProcessPlaces to accept and pass down price filters
 // =================================================================================
 async function fetchAndProcessPlaces({ lat, lon, radius, types, sort = "combined", limit = 50, minprice, maxprice }) { // <-- MODIFIED LINE
-  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  const { GOOGLE_MAPS_API_KEY: apiKey } = requireEnv(["GOOGLE_MAPS_API_KEY"]);
   const typeArray = types.split(",");
 
   // Pass the price parameters down to getPlaces
@@ -81,7 +82,7 @@ async function fetchAndProcessPlaces({ lat, lon, radius, types, sort = "combined
  */
 async function callGenerativeAI(prompt) {
   // ... (this function is correct, no changes needed)
-  const geminiApiKey = process.env.GEMINI_API_KEY;
+  const { GEMINI_API_KEY: geminiApiKey } = requireEnv(["GEMINI_API_KEY"]);
   const url = `https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`;
   try {
       const response = await axios.post(url, { contents: [{ parts: [{ text: prompt }] }], });
@@ -90,7 +91,7 @@ async function callGenerativeAI(prompt) {
       }
       return response.data.candidates[0].content.parts[0].text;
   } catch (error) {
-      console.error("Gemini API call failed:", error.response?.data?.error || error.message);
+      console.error("Gemini API call failed:");
       throw new Error("Failed to communicate with the generative AI.");
   }
 }
@@ -109,7 +110,8 @@ export const GooglePlaces = async (req, res) => {
     const uniquePlaces = await fetchAndProcessPlaces({ lat: destination.lat, lon: destination.lon, radius, types, sort, limit });
     res.json(uniquePlaces);
   } catch (error) {
-    console.error("Google Places API error:", error.message);
+    if (error instanceof ConfigurationError) throw error;
+    console.error("Google Places API error:");
     res.status(500).json({ error: "An error occurred while fetching Google Places data." });
   }
 };
@@ -127,6 +129,7 @@ export const generateItinerary = async (req, res) => {
             return res.status(400).json({ error: "A valid destination object (name, lat, lng) and number of days are required." });
         }
 
+        requireEnv(["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY"]);
         const hotelFetchParams = {
             lat: destination.lat,
             lon: destination.lng,
@@ -219,7 +222,8 @@ export const generateItinerary = async (req, res) => {
         res.status(200).json({ itinerary });
 
     } catch (error) {
-        console.error("Itinerary generation failed:", error.message);
+        if (error instanceof ConfigurationError) throw error;
+        console.error("Itinerary generation failed:");
         res.status(500).json({ error: "Failed to generate the itinerary. Please try again later." });
     }
 };

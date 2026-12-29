@@ -1,12 +1,22 @@
 import mongoose from "mongoose";
 
-let isConnected = false;
+export function createDatabaseConnector(database = mongoose) {
+  let pendingConnection;
 
-const connectDB = async () => {
-  if (isConnected) return;
+  return function connectDB(uri) {
+    if (pendingConnection) return pendingConnection;
+    if (database.connection.readyState === 1) return Promise.resolve();
 
-  const db = await mongoose.connect(process.env.MONGO_URI);
-  isConnected = db.connections[0].readyState;
-};
+    pendingConnection = Promise.resolve()
+      .then(() => database.connect(uri, { serverSelectionTimeoutMS: 5000 }))
+      .catch(() => {
+        throw new Error("MongoDB connection failed. Check MONGO_URI and database availability.");
+      })
+      .finally(() => {
+        pendingConnection = undefined;
+      });
+    return pendingConnection;
+  };
+}
 
-export default connectDB;
+export default createDatabaseConnector();

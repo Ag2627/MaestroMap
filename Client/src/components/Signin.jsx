@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 // import React, { useState } from 'react';
 // import { useNavigate } from 'react-router-dom';
 // import { useAuth } from '../context/AuthContext'; 
@@ -361,7 +362,7 @@ const Signin = () => {
     e.preventDefault();
     setMessage('');
     try {
-      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+      const apiBaseUrl = API_BASE_URL;
       const response = await fetch(`${apiBaseUrl}/auth/signin`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

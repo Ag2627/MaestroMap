@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
@@ -124,7 +125,7 @@ export function WeatherPage() {
     setError(null);
     setIsLoading(true);
     try {
-      const API_ENDPOINT = `${import.meta.env.VITE_API_BASE_URL}/trip/weather`;
+      const API_ENDPOINT = `${API_BASE_URL}/trip/weather`;
       const formattedStartDate = format(new Date(data.startDate), "yyyy-MM-dd");
       const formattedEndDate = format(new Date(data.endDate), "yyyy-MM-dd");
       

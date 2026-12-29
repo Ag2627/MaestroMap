@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 import { useState, useRef } from "react";
 import {
   GoogleMap,
@@ -92,7 +93,7 @@ export default function RoutePlanner() {
     setIsLoadingRoutes(true);
     setRoutes([]);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/trip/find`, {
+      const res = await fetch(`${API_BASE_URL}/trip/find`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),

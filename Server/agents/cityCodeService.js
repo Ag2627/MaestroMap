@@ -1,3 +1,4 @@
+import { requireEnv } from "../config/env.js";
 import axios from "axios";
 
 // Cache token to avoid requesting every time
@@ -6,19 +7,18 @@ let tokenExpiry = null;
 
 // Function to get a valid Amadeus token
 async function getAmadeusToken() {
+  const { AMADEUS_CLIENT_ID, AMADEUS_CLIENT_SECRET } = requireEnv(["AMADEUS_CLIENT_ID", "AMADEUS_CLIENT_SECRET"]);
   if (cachedToken && tokenExpiry && new Date() < tokenExpiry) {
     return cachedToken;
   }
 
-  const clientId ="CWWZGQRaM18Ky5KDATo6a8GN4GI5Xmke";      // Set in .env
-  const clientSecret = "ArxE4SrrG5KpWpdV";
   try {
     const res = await axios.post(
       "https://test.api.amadeus.com/v1/security/oauth2/token",
       new URLSearchParams({
         grant_type: "client_credentials",
-        client_id: clientId,
-        client_secret: clientSecret,
+        client_id: AMADEUS_CLIENT_ID,
+        client_secret: AMADEUS_CLIENT_SECRET,
       }),
       { headers: { "Content-Type": "application/x-www-form-urlencoded" } }
     );
@@ -27,7 +27,7 @@ async function getAmadeusToken() {
     tokenExpiry = new Date(new Date().getTime() + res.data.expires_in * 1000 - 60000); // refresh 1 min early
     return cachedToken;
   } catch (err) {
-    console.error("Error fetching Amadeus token:", err.response?.data || err.message);
+    console.error("Error fetching Amadeus token:");
     return null;
   }
 }
@@ -59,7 +59,7 @@ export async function getCityCode(cityName) {
 
     return null;
   } catch (err) {
-    console.error("Error fetching city code:", err.response?.data || err.message);
+    console.error("Error fetching city code:");
     return null;
   }
 }

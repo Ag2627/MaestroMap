@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/api";
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
@@ -81,7 +82,7 @@ export default function MyTrips() {
 
       try {
         const res = await fetch(
-          `${import.meta.env.VITE_API_BASE_URL}/itinerary/my-trips`,
+          `${API_BASE_URL}/itinerary/my-trips`,
           { headers: { Authorization: `Bearer ${user.token}` } }
         );
 
@@ -125,7 +126,7 @@ export default function MyTrips() {
   const performDeletion = async (tripId) => {
     setDeletingId(tripId);
     const deletePromise = fetch(
-      `${import.meta.env.VITE_API_BASE_URL}/itinerary/${tripId}`,
+      `${API_BASE_URL}/itinerary/${tripId}`,
       {
         method: "DELETE",
         headers: { Authorization: `Bearer ${user.token}` },

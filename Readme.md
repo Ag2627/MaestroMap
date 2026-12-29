@@ -1,3 +1,59 @@
+# MaestroMap
+
+MaestroMap is a travel planning app with a React and Vite frontend, an Express backend, and MongoDB.
+
+## Local setup
+
+Use Node.js **22 LTS, version 22.12.0 or later within the 22.x line**, and npm. Use MongoDB locally or a MongoDB deployment you can access. Keep the frontend and backend in separate terminals. Run these PowerShell commands from the repository root.
+
+```powershell
+if (-not (Test-Path Server/.env)) { Copy-Item Server/.env.example Server/.env }
+if (-not (Test-Path Client/.env)) { Copy-Item Client/.env.example Client/.env }
+```
+
+Create these files only if you do not already have local configuration. Set `MONGO_URI` to your database connection string and `JWT_SECRET` to a unique, randomly generated signing secret in `Server/.env`. For a default local MongoDB instance, the URI can be `mongodb://127.0.0.1:27017/maestromap`. The server defaults to port `5000`. If you change `PORT`, set `VITE_API_BASE_URL` in `Client/.env` to the matching API origin. Set `FRONTEND_URL` to `http://localhost:5173` for local email verification.
+
+Backend, in the first terminal
+
+```powershell
+cd Server
+npm ci
+npm run dev
+```
+
+Frontend, in the second terminal
+
+```powershell
+cd Client
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. The local backend waits for MongoDB before opening its port. Use `npm start` in `Server` to run without the development watcher. The backend reads `Server/.env` even when it is launched from another working directory. Restart Vite after changing its environment.
+
+## Configuration and integrations
+
+| Feature | Settings |
+|---|---|
+| Core backend and sessions | `MONGO_URI` and `JWT_SECRET` are required. `PORT` is optional for local startup. |
+| Frontend API | `VITE_API_BASE_URL` defaults to `http://localhost:5000` in development. Set it to the backend origin for a separate production deployment. Use the origin without `/api`. A production deployment that serves the API on the same origin can omit it. |
+| Account signup and verification | Gmail SMTP requires `EMAIL_USER`, `EMAIL_PASS`, and `FRONTEND_URL`. `FRONTEND_URL` also adds your frontend origin to the API CORS allowlist. |
+| Maps, Routes, and Places | `GOOGLE_MAPS_API_KEY` is the server key for Google Routes and Places. `VITE_GOOGLE_MAPS_API_KEY` is a separate HTTP-referrer-restricted browser key for Maps JavaScript and Places. Google Places photos are served through the API. |
+| Weather and events | `OPENWEATHER_API_KEY` enables forecast and geocoding. `TICKETMASTER_API_KEY` enables external event search when geocoding is configured. Events can also be read from MongoDB. |
+| Nearby places and AI generation | `OPENTRIP_API_KEY` enables OpenTripMap. `GEMINI_API_KEY` with the server Maps key enables AI itinerary and comparison features. |
+| Lodging and flight lookups | `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` enable the Amadeus test API. `TRAVELPAYOUTS_TOKEN` enables the flight lookup endpoint. |
+| Google Calendar | `VITE_GOOGLE_CLIENT_ID` is the public Google OAuth web client ID. Enable Calendar and register the frontend origin in Google Cloud. |
+
+Only configure providers for features you plan to use. Vite publishes `VITE_` variables in the browser bundle. Keep backend credentials in the server environment. On Vercel, set backend configuration on the Server project and frontend build variables on the Client project. The Server project still uses `server.js` as its serverless entry point and connects to MongoDB on the first request that needs application readiness.
+
+## Automated checks
+
+Run `npm test` in `Server` and `npm run lint` plus `npm run build` in `Client` after installing dependencies. The server tests use Node's built-in test runner, loopback HTTP, and mocked database or provider calls. They need neither real provider credentials nor a running MongoDB.
+
+## Credential rotation
+
+Revoke or rotate the credentials associated with `AMADEUS_CLIENT_ID`, `AMADEUS_CLIENT_SECRET`, `TRAVELPAYOUTS_TOKEN`, `STAYAPI_KEY`, and `GOOGLE_MAPS_API_KEY` if they were used with the exposed repository or response paths. Rotate any values that were ever committed in `Server/.env`. Update local and deployed configuration with the replacements. Removing values from the current source does not revoke credentials or remove prior commits.
+
 # 🧭 Problem It Solves
 
 ## 🌍 The Real-World Problem

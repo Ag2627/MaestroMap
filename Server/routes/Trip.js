@@ -1,3 +1,4 @@
+import { ConfigurationError } from "../config/env.js";
 import express from "express";
 // import {
 //   searchHotels,
@@ -12,6 +13,7 @@ import { findBestRoutes } from "../agents/Routes.js";
 import { TopPlaces } from "../agents/TopPlaces.js";
 import { OpenTripPlaces } from "../agents/OpenTripPlaces.js";
 import { GooglePlaces } from "../agents/GooglePlaces.js";
+import { servePlacePhoto } from "../agents/PlacePhoto.js";
 import { TripWeather } from "../controllers/Weather.js";
 import { EventsController } from "../controllers/Event.js";
 import { planTrip } from '../agents/comparision.js';
@@ -24,6 +26,7 @@ router.post('/find', findBestRoutes);
 router.post("/topplaces", TopPlaces);
 router.post("/opentripplaces", OpenTripPlaces);
 router.post("/googleplaces",GooglePlaces);
+router.get("/place-photo", servePlacePhoto);
 router.post("/city-code", fetchCityCode);
 router.post("/top-hotel-price-range", getTopHotelPriceRange);
 // router.post("/search", searchHotels);
@@ -35,7 +38,8 @@ router.post("/test-flight", async (req, res) => {
     const flight = await getFlightCost(source, destination, 'INR');
     res.json(flight);
   } catch (err) {
-    console.error("Flight test error:", err.message);
+    if (err instanceof ConfigurationError) throw err;
+    console.error("Flight test error.");
     res.status(500).json({ error: "Flight test failed" });
   }
 });

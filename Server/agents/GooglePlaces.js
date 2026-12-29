@@ -1,4 +1,6 @@
+import { ConfigurationError, requireEnv } from "../config/env.js";
 import axios from "axios";
+import { placePhotoPath } from "./PlacePhoto.js";
 
 // Helper 1: getPlaces (No change here)
 export async function getPlaces({ lat, lng, radius = 5000, types = ["tourist_attraction"], apiKey }) {
@@ -31,7 +33,7 @@ export function sortPlaces(places, sortType) {
 
 
 export const fetchAndProcessPlaces = async ({ destination, radius = 10000, types = "tourist_attraction", sort = "rating", limit = 100 }) => {
-  const apiKey = process.env.GOOGLE_MAPS_API_KEY; 
+  const { GOOGLE_MAPS_API_KEY: apiKey } = requireEnv(["GOOGLE_MAPS_API_KEY"]);
   const typeArray = Array.isArray(types) ? types : types.split(",");
 
   let places = await getPlaces({ lat: destination.lat, lng: destination.lon, radius, types: typeArray, apiKey });
@@ -45,9 +47,7 @@ export const fetchAndProcessPlaces = async ({ destination, radius = 10000, types
       reviews: p.user_ratings_total || 0,
       address: p.vicinity || "",
       location: p.geometry?.location || {},
-      photo: p.photos?.[0]
-        ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${p.photos[0].photo_reference}&key=${apiKey}`
-        : null
+      photo: placePhotoPath(p.photos?.[0]?.photo_reference)
     }))
     .filter(p => p.reviews >= 20);
 
@@ -80,7 +80,8 @@ export const GooglePlaces = async (req, res) => {
     res.json(uniquePlaces);
 
   } catch (error) {
-    console.error("Google Places API error:", error.response?.data || error.message);
+    if (error instanceof ConfigurationError) throw error;
+    console.error("Google Places API error.");
     res.status(500).json({ error: "Google Places fetch error" });
   }
 };

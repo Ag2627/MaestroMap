@@ -1,4 +1,5 @@
-import crypto from "crypto";
+import { ConfigurationError, requireEnv } from "../config/env.js";
+import crypto from "node:crypto";
 import nodemailer from "nodemailer";
 
 // 🔹 Generate Verification Token
@@ -7,16 +8,24 @@ export const generateVerificationToken = () => {
 };
 
 // 🔹 Send Verification Email
-export const sendVerificationEmail = async (to, fullname, token) => {
+export function readEmailConfig() {
+  const config = requireEnv(["EMAIL_USER", "EMAIL_PASS", "FRONTEND_URL"]);
+  if (!URL.canParse(config.FRONTEND_URL) || !/^https?:\/\//i.test(config.FRONTEND_URL)) {
+    throw new ConfigurationError("FRONTEND_URL must be an HTTP or HTTPS URL.");
+  }
+  return config;
+}
+
+export const sendVerificationEmail = async (to, fullname, token, { EMAIL_USER, EMAIL_PASS, FRONTEND_URL } = readEmailConfig()) => {
   const transporter = nodemailer.createTransport({
     service: "gmail",
     auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS
+      user: EMAIL_USER,
+      pass: EMAIL_PASS
     }
   });
 
-  const verifyUrl = `${process.env.FRONTEND_URL}/verify-email?token=${token}`;
+  const verifyUrl = `${FRONTEND_URL.replace(/\/+$/, "")}/verify-email?token=${token}`;
 
   const htmlContent = `
     <div style="font-family: Arial, sans-serif; color: #333;">
