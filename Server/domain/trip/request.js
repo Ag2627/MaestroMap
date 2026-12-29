@@ -1,0 +1,73 @@
+import Joi from "joi";
+import { amountMinor, bounded, currency, date, dateRange, location, text, transportMode } from "./primitives.js";
+
+const MAX_TRIP_DAYS = 31;
+const DEFAULT_CURRENCY = "INR";
+const DEFAULT_MODE = "DRIVE";
+
+const timeZone = Joi.string().max(100).pattern(/^[A-Za-z][A-Za-z0-9_+/-]*$/).custom((value, helpers) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return value;
+  } catch {
+    return helpers.error("any.invalid");
+  }
+}).messages({ "any.invalid": "{{#label}} must be a valid IANA time zone" });
+
+const options = {
+  travellerCount: bounded(50).strict(),
+  transportModes: Joi.array().items(transportMode).min(1).max(6).unique(),
+  currency,
+  totalBudget: Joi.object({ amountMinor: amountMinor.required() }),
+  preferences: Joi.object({
+    interests: Joi.array().items(text(80)).min(1).max(10).unique(),
+    accommodationStyle: text(80),
+    notes: text(400),
+  }).min(1),
+  timeZone,
+};
+
+const fields = {
+  ...options,
+  origin: location,
+  destination: location.required(),
+  startDate: date.required(),
+  endDate: date.required(),
+};
+
+export const tripRequestSchema = Joi.object({ ...fields, currency: currency.required(), transportModes: options.transportModes.required() })
+  .custom(dateRange("startDate", "endDate", MAX_TRIP_DAYS)).required();
+
+const locationInput = Joi.alternatives().try(text(), location);
+
+export const tripPlanInputSchema = Joi.object({
+  ...fields,
+  origin: locationInput,
+  destination: locationInput.required(),
+  startDate: date,
+  endDate: date,
+  date,
+}).custom(dateRange("startDate", "endDate", MAX_TRIP_DAYS, "date")).required();
+
+// Input can already have passed the HTTP schema. Reusable callers can pass a validated canonical request.
+export function normalizeTripRequest(input) {
+  const { date: legacyDate, origin, destination, ...options } = input;
+  const toLocation = (value) => typeof value === "string" ? { name: value } : value;
+  const request = Joi.attempt({
+    ...options,
+    ...(origin !== undefined && { origin: toLocation(origin) }),
+    destination: toLocation(destination),
+    startDate: input.startDate ?? legacyDate,
+    endDate: input.endDate ?? legacyDate,
+    transportModes: input.transportModes ?? [DEFAULT_MODE],
+    currency: input.currency ?? DEFAULT_CURRENCY,
+  }, tripRequestSchema, { convert: false });
+  const inputSources = Object.fromEntries(Object.keys(request).map((field) => [field, "provided"]));
+  for (const field of ["startDate", "endDate"]) {
+    if (input[field] === undefined) inputSources[field] = "legacy_alias";
+  }
+  for (const field of ["currency", "transportModes"]) {
+    if (input[field] === undefined) inputSources[field] = "default";
+  }
+  return { request, inputSources };
+}

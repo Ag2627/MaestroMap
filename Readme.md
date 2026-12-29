@@ -106,6 +106,10 @@ Photo links use the existing JWT secret with a photo-specific signing prefix. Th
 - Event reads default to 50 rows and allow up to 100 via `limit`. The saved trip list accepts `limit` and `offset` and returns up to 100 per page, which the dashboard and My Trips fetch automatically.
 - Failed Calendar API calls stop export with an error. Successful inserts before a failure can remain in Google Calendar. Review existing events before retrying, since export still creates events on each run.
 
+## Phase 02 trip contracts
+
+The planner now builds a validated internal trip context and adapts it to the existing dashboard response. [Shared trip context and agent data contracts](docs/trip-context.md) describes the request, result statuses, units, and compatibility boundaries.
+
 # 🧭 Problem It Solves
 
 ## 🌍 The Real-World Problem

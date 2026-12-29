@@ -1,11 +1,16 @@
 import { requireEnv } from "../config/env.js";
 import { agentFailure, providerHttp, upstreamFailure } from "../utils/providerHttp.js";
 
+function waypoint(place) {
+  if (typeof place === "string") return { address: place };
+  return place.coordinates ? { location: { latLng: place.coordinates } } : { address: place.name };
+}
+
 export async function getRoutes(origin, destination, travelMode = "DRIVE", signal) {
   const { GOOGLE_MAPS_API_KEY } = requireEnv(["GOOGLE_MAPS_API_KEY"]);
   const response = await providerHttp.post(
     "https://routes.googleapis.com/directions/v2:computeRoutes",
-    { origin: { address: origin }, destination: { address: destination }, travelMode, computeAlternativeRoutes: true },
+    { origin: waypoint(origin), destination: waypoint(destination), travelMode, computeAlternativeRoutes: true },
     {
       signal,
       headers: {

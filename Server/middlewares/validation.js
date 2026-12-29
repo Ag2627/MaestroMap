@@ -1,31 +1,11 @@
 import Joi from "joi";
 import { ApiError } from "../utils/apiError.js";
 
-const text = (max = 160) => Joi.string().trim().min(1).max(max);
-const date = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).custom((value, helpers) => {
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
-    ? value : helpers.error("any.invalid");
-}).messages({ "any.invalid": "{{#label}} must be a real calendar date (YYYY-MM-DD)", "string.pattern.base": "{{#label}} must use YYYY-MM-DD" });
-const DAY_MS = 86400000;
-function dateRange(start, end, maxDays, fallback) {
-  return (value, helpers) => {
-    const from = value[start] || (fallback && value[fallback]);
-    const to = value[end] || (fallback && value[fallback]);
-    if (fallback && (!from || !to)) return helpers.message({ custom: "Start and end dates are required." });
-    if (from && to) {
-      const days = (Date.parse(to) - Date.parse(from)) / DAY_MS;
-      if (days < 0) return helpers.message({ custom: "End date must be on or after start date." });
-      if (days + 1 > maxDays) return helpers.message({ custom: `Date range cannot exceed ${maxDays} days.` });
-    }
-    return value;
-  };
-}
-const lat = Joi.number().min(-90).max(90).required();
-const longitude = Joi.number().min(-180).max(180).required();
+import { bounded, date, dateRange, latitude as lat, longitude, mapsModes, text } from "../domain/trip/primitives.js";
+import { tripPlanInputSchema } from "../domain/trip/request.js";
+
 const coordinates = Joi.object({ lat, lon: longitude, name: text() }).required();
 const namedCoordinates = coordinates.keys({ name: text().required() });
-const bounded = (max) => Joi.number().integer().min(1).max(max);
 const typeList = Joi.string().pattern(/^[a-z_]{1,40}(?:,[a-z_]{1,40}){0,9}$/);
 const typeName = Joi.string().pattern(/^[a-z_]{1,40}$/);
 const radius = bounded(50000);
@@ -39,13 +19,12 @@ export const requestSchemas = {
   signup: Joi.object({ fullname: text(100).required(), email, password: Joi.string().min(6).max(72, "utf8").required() }),
   signin: Joi.object({ email, password: Joi.string().max(512, "utf8").required() }),
   verification: Joi.object({ token: Joi.string().hex().length(64).required() }),
-  plan: Joi.object({ origin: text(), destination: text().required(), startDate: date, endDate: date, date })
-    .custom(dateRange("startDate", "endDate", 31, "date")),
+  plan: tripPlanInputSchema,
   datedDestination: Joi.object({ destination: text().required(), startDate: date.required(), endDate: date.required() })
     .custom(dateRange("startDate", "endDate", 31)),
   routes: Joi.object({
     origin: text().required(), destination: text().required(),
-    travelMode: Joi.string().valid("DRIVE", "BICYCLE", "WALK", "TWO_WHEELER", "TRANSIT").required(),
+    travelMode: Joi.string().valid(...mapsModes).required(),
   }),
   nearby: Joi.object({
     ...placesOptions, types: Joi.alternatives().try(typeList, Joi.array().items(typeName).min(1).max(10)),
