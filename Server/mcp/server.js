@@ -9,6 +9,7 @@ const MAX_RESULT_BYTES = 960 * 1024;
 const defaultServices = {
   weather: async (input, options) => (await import("../agents/Weather.js")).getWeather(input, options),
   maps: async (input, options) => (await import("../agents/MapAgent.js")).getMaps(input, options),
+  itinerary: async (input, options) => (await import("../agents/ItineraryPlanner.js")).getItinerary(input, options),
   budget: async (input, options) => (await import("../agents/Budget.js")).getBudget(input, options),
   events: async (input, options) => (await import("../agents/Events.js")).getEvents(input, { ...options, findLocal: null }),
 };
@@ -31,7 +32,7 @@ export function createTravelServer({ services = {}, timeoutMs = 8_000, secretVal
   }
   const server = new McpServer({ name: "maestromap-travel", version: "1.0.0" });
   const invoke = { ...defaultServices, ...services };
-  const configuredSecrets = [...PROVIDER_CREDENTIALS, "MONGO_URI", "JWT_SECRET"].map((key) => process.env[key]?.trim());
+  const configuredSecrets = [...PROVIDER_CREDENTIALS, "GEMINI_API_KEY", "MONGO_URI", "JWT_SECRET"].map((key) => process.env[key]?.trim());
   const secrets = [...new Set([...secretValues, ...configuredSecrets])]
     .filter((value) => typeof value === "string" && value.length > 0)
     .flatMap((value) => [JSON.stringify(value).slice(1, -1), encodeURIComponent(value.toWellFormed())]);

@@ -231,3 +231,7 @@ The **AI Travel Advisor** envisions a future where travelers have a **personal A
 ## Phase 06 Budget Agent
 
 Send `budgetOptions` or `totalBudget` to include a budget result in trip planning. The legacy `estimatedCost` stays a transport-only estimate. [Budget Agent contracts and examples](docs/budget-agent.md) explain inputs, fictional comparisons and MCP verification.
+
+## Phase 07 Itinerary Agent
+
+Send `itineraryOptions` with dated planning input for a context-aware itinerary. The default scheduler is deterministic. See [itinerary configuration and evidence limits](docs/itinerary-agent.md) and run `npm run mcp:demo` in `Server` for fictional five-tool results.

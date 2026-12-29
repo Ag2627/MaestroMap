@@ -27,8 +27,8 @@ export function budgetInputForTrip(request) {
   };
 }
 
-function evidence(price, quantity, source, validUntil) {
-  return { ...price, quantity, source, ...(validUntil && { validUntil }) };
+function evidence(price, quantity, source, validUntil, referenceId, referenceDate) {
+  return { ...price, quantity, source, ...(validUntil && { validUntil }), ...(referenceId && { referenceId, referenceDate }) };
 }
 
 function breakdownLine(category, label, parts, priceType, complete = true, extraSources = []) {
@@ -40,8 +40,8 @@ function breakdownLine(category, label, parts, priceType, complete = true, extra
     availability: amountMinor === null ? "unavailable" : complete ? "available" : "partial",
     priceType: amountMinor === null ? "unavailable" : priceType,
     sources: [...new Set([...parts.map(({ source }) => source), ...extraSources])],
-    evidence: parts.map(({ amountMinor, scope, quantity, source, validUntil }) =>
-      evidence({ amountMinor, scope }, quantity, source, validUntil)),
+    evidence: parts.map(({ amountMinor, scope, quantity, source, validUntil, referenceId, referenceDate }) =>
+      evidence({ amountMinor, scope }, quantity, source, validUntil, referenceId, referenceDate)),
   };
 }
 
@@ -164,7 +164,7 @@ export function getBudget(input, { mapsResult, quotes = {}, now = Date.now, sign
       const admission = (trusted.admissions ?? []).filter((quote) => options.eventIds.includes(quote.eventId)
         && quote.date >= trip.startDate && quote.date <= trip.endDate && !issue(quote) && quote.price
         && (quote.price.scope !== "per_traveller" || people !== null));
-      const parts = admission.map((quote) => evidence(quote.price, quote.price.scope === "per_traveller" ? people : 1, quote.source, quote.validUntil));
+      const parts = admission.map((quote) => evidence(quote.price, quote.price.scope === "per_traveller" ? people : 1, quote.source, quote.validUntil, quote.eventId, quote.date));
       return breakdownLine(category, "Selected event admissions", parts, "provider_quote", false);
     }
     const price = expense?.price;

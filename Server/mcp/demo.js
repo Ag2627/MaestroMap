@@ -1,4 +1,5 @@
 import { connectTravelClient, TravelMcpError } from "./client.js";
+import { fictionalItinerary } from "./itineraryFixture.js";
 
 const destination = { name: "Fixture City", coordinates: { latitude: 0, longitude: 0 } };
 const dates = { destination, startDate: "2030-01-03", endDate: "2030-01-04", timeZone: "UTC" };
@@ -40,6 +41,7 @@ async function demo() {
       ["get_routes", { origin: "Fixture Origin", destination, transportMode: "WALK" }],
       ["get_events", dates],
       ["optimise_budget", fictionalBudget],
+      ["generate_itinerary", fictionalItinerary],
     ]) {
       const { result, isError } = await client.callTool(tool, args);
       if (isError) throw new TravelMcpError("unexpected_fixture_failure", "A valid fixture request failed.");
@@ -48,6 +50,12 @@ async function demo() {
         data: tool === "optimise_budget" ? {
           recommendationId: result.data.details.recommendationId, savingsMinor: result.data.details.savingsMinor,
           candidates: result.data.details.candidates.map(({ id, totalMinor, feasibility }) => ({ id, totalMinor, feasibility })),
+        } : tool === "generate_itinerary" ? {
+          days: result.data.days.map(({ date, weather, activities }) => ({
+            date, weather, activities: activities.map(({ title, schedule }) => ({ title, schedule })),
+          })),
+          transport: result.data.details.transport, budget: result.data.details.budget,
+          unscheduled: result.data.details.unscheduled,
         } : result.data,
       }));
     }

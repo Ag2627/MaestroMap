@@ -1,8 +1,10 @@
+import { getItinerary, itineraryInputForTrip, selectedBudgetCandidate } from "../agents/ItineraryPlanner.js";
+import { discoverActivityCandidates } from "./activityCandidates.js";
 import { budgetInputForTrip, getBudget } from "../agents/Budget.js";
 import { getWeather } from "../agents/Weather.js";
 import { getEvents, ticketmasterKey } from "../agents/Events.js";
 import { getMaps } from "../agents/MapAgent.js";
-import { readTripPlannerExecution } from "../config/env.js";
+import { readEnv, readTripPlannerExecution } from "../config/env.js";
 import { createTripContext, incorporateAgentResult } from "../domain/trip/context.js";
 import { mapsModes } from "../domain/trip/primitives.js";
 import { skippedMaps } from "../domain/trip/providerResults.js";
@@ -26,7 +28,7 @@ const safeTraceCodes = new Set([
   ...Object.keys(errorMessages), "configuration_missing", "weather_access_denied", "weather_product_unsupported",
   "location_not_found", "location_ambiguous", "location_conflict", "incomplete_weather", "climate_estimate_only",
   "no_weather_for_dates", "no_routes", "incomplete_routes", "transport_mode_unavailable", "origin_required",
-  "no_events", "incomplete_events", "incomplete_budget",
+  "no_events", "incomplete_events", "incomplete_budget", "incomplete_itinerary",
 ]);
 
 function failed(agent, code) {
@@ -58,6 +60,7 @@ const openPrivateMcp = async (options) => (await import("../mcp/planExecution.js
 
 export async function planTripContext(validatedInput, {
   resolve = resolveLocation, weather = getWeather, events = getEvents, maps = getMaps, budgetAgent = getBudget,
+  itineraryAgent = getItinerary, discoverCandidates = discoverActivityCandidates,
   signal: callerSignal, ownerId, openMcp = openPrivateMcp,
 } = {}) {
   const mode = readTripPlannerExecution();
@@ -85,7 +88,9 @@ export async function planTripContext(validatedInput, {
   ];
   let mapsForBudget;
   const budgetService = (args, options) => budgetAgent(args, { ...options, mapsResult: mapsForBudget });
-  const services = { weather, events, maps, budget: budgetService };
+  let itineraryEvidence;
+  const itineraryService = (args, options) => itineraryAgent(args, { ...options, ...itineraryEvidence });
+  const services = { weather, events, maps, budget: budgetService, itinerary: itineraryService };
   let resolution;
   let executor;
   let setupError;
@@ -97,7 +102,7 @@ export async function planTripContext(validatedInput, {
         services: {
           weather: (args, options) => weather(args, { ...options, resolution }),
           events: (args, options) => events(args, { ...options, resolution, originalCoordinates: destination.coordinates ?? null }),
-          maps, budget: budgetService,
+          maps, budget: budgetService, itinerary: itineraryService,
         },
       });
     } catch (error) {
@@ -190,6 +195,35 @@ export async function planTripContext(validatedInput, {
     }
     if (lookup.status === "resolved") completed.locations.destination = lookup.location;
     if (lookup.warnings?.length) completed.warnings.push(...lookup.warnings);
+    if (context.request.itineraryOptions) {
+      const options = context.request.itineraryOptions;
+      let evidence = { candidates: [], warnings: [] };
+      if (executor && !signal.aborted && options.discoverPlaces) {
+        if (readEnv("ITINERARY_PLACES_DISCOVERY") === "enabled") {
+          try {
+            evidence = await discoverCandidates({
+              coordinates: completed.locations.destination?.coordinates, supplied: options.candidates,
+              lodgingCovered: Boolean(selectedBudgetCandidate(completed.results.budget)?.accommodationId),
+            }, { signal });
+          } catch {
+            evidence.warnings.push("Places discovery was unavailable.");
+          }
+        } else {
+          evidence.warnings.push("Places discovery is disabled by server policy.");
+        }
+      }
+      itineraryEvidence = {
+        results: completed.results, candidates: evidence.candidates, discoveryWarnings: evidence.warnings,
+        resolvedDestination: completed.locations.destination, needsJourney: Boolean(origin),
+        aiEnabled: readEnv("ITINERARY_AI_MODE") === "assisted",
+      };
+      const spec = { agent: "itinerary", tool: "generate_itinerary", input: itineraryInputForTrip(context.request) };
+      const entry = { tool: spec.tool };
+      trace.calls.push(entry);
+      const result = await attempt(spec, entry);
+      record(result, entry);
+      completed = incorporateAgentResult(completed, result);
+    }
     return {
       ...completed,
       locationResolution: { destination: lookup.status, ...(lookup.reason && { reason: lookup.reason }) },

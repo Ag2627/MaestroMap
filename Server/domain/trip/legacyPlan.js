@@ -84,7 +84,10 @@ export function toLegacyPlan(context) {
     const failures = results.filter((result) => result.status === "failure");
     const code = failures.every((result) => result.reason.code === "configuration_missing") ? "configuration_missing"
       : failures.some((result) => result.reason.code === "provider_timeout") ? "provider_timeout" : "provider_failure";
-    return { success: false, code, agentStatuses, ...(context.results.budget && { budget: context.results.budget }) };
+    return { success: false, code, agentStatuses,
+      ...(context.results.budget && { budget: context.results.budget }),
+      ...(context.results.itinerary && { itinerary: context.results.itinerary }),
+    };
   }
 
   const { origin, destination, startDate, endDate, currency } = context.request;
@@ -107,6 +110,7 @@ export function toLegacyPlan(context) {
       agents: { weather: firstWeather, events: eventList, map: alternatives.map(formatRoute) },
       agentStatuses,
       ...(context.results.budget && { budget: context.results.budget }),
+      ...(context.results.itinerary && { itinerary: context.results.itinerary }),
       createdAt: context.completedAt,
     },
   };

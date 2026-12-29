@@ -85,7 +85,7 @@ const line = Joi.object({
   evidence: Joi.array().items(Joi.object({
     amountMinor: amountMinor.required(),
     scope: Joi.string().valid("per_traveller", "party", "per_journey", "per_night", "per_room_per_night", "per_room_per_stay").required(),
-    quantity: bounded(1550).strict().required(), source: priceSource.required(), validUntil: priceTimestamp,
+    quantity: bounded(1550).strict().required(), source: priceSource.required(), validUntil: priceTimestamp, referenceId: text(160), referenceDate: date,
   })).max(8).required(),
 });
 

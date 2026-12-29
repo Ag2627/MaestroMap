@@ -146,7 +146,7 @@ test("confirmed tool schemas, provenance, measured statuses and safe trace survi
   assert.equal(trace.runId, context.runId);
   assert.equal(trace.protocolVersion, "2026-07-28");
   assert.equal(trace.discoveryStatus, "ready");
-  assert.deepEqual(trace.discoveredTools.toSorted(), ["get_events", "get_routes", "get_weather", "optimise_budget"]);
+  assert.deepEqual(trace.discoveredTools.toSorted(), ["generate_itinerary", "get_events", "get_routes", "get_weather", "optimise_budget"]);
   assert.equal(trace.calls.length, 3);
   assert.equal(trace.closed, true);
   assert.equal(trace.calls[0].status, "partial");

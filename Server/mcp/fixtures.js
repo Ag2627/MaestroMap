@@ -48,6 +48,7 @@ const fixture = (service, options = {}) => async (input, { signal }) => {
 };
 
 export const fixtureServices = {
+  itinerary: async (input, options) => (await import("./itineraryFixture.js")).fixtureItinerary(input, options),
   weather: fixture(getWeather, { now: () => Date.parse(collectedAt) }),
   maps: fixture(getMaps),
   events: fixture(getEvents, { findLocal: async () => [] }),

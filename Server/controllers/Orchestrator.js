@@ -34,6 +34,7 @@ export async function orchestrateTrip(req, res) {
       return sendError(res, agentHttpStatus(plan.code), plan.code, "Trip planning providers are unavailable.", {
         agentStatuses: plan.agentStatuses,
         ...(plan.budget && { budget: plan.budget }),
+        ...(plan.itinerary && { itinerary: plan.itinerary }),
       });
     }
     res.json(plan);

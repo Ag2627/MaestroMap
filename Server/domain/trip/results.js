@@ -1,5 +1,6 @@
 import Joi from "joi";
 import { budgetResultDetails, priceSource as source, priceTimestamp as timestamp } from "./budgetContracts.js";
+import { itineraryActivityFields, itineraryDayFields, itineraryDetailsSchema, validateDatedSchedule } from "./itineraryContracts.js";
 import { amountMinor, coordinates, currency, date, location, text, transportMode } from "./primitives.js";
 
 export const agentNames = Object.freeze(["weather", "maps", "events", "budget", "itinerary"]);
@@ -68,6 +69,7 @@ export const eventSchema = Joi.object({
 
 const budgetItem = Joi.object({ label: text(240).required(), price: moneySchema.allow(null).required() });
 const itineraryActivity = Joi.object({
+  ...itineraryActivityFields,
   title: text(240).required(), description: text(600), location, startsAt: timestamp, endsAt: timestamp,
   price: moneySchema.allow(null),
 });
@@ -85,8 +87,11 @@ const shapes = {
   budget: { schema: Joi.object({ items: Joi.array().items(budgetItem).required(), total: moneySchema.allow(null).required(), details: budgetResultDetails }), collection: "items" },
   itinerary: {
     schema: Joi.object({
-      days: Joi.array().items(Joi.object({ date: date.required(), activities: Joi.array().items(itineraryActivity).required() })).unique("date").required(),
-    }), collection: "days",
+      days: Joi.array().items(Joi.object({
+        ...itineraryDayFields, date: date.required(), activities: Joi.array().items(itineraryActivity).required(),
+      })).unique("date").required(),
+      details: itineraryDetailsSchema,
+    }).custom(validateDatedSchedule), collection: "days",
   },
 };
 

@@ -4,9 +4,8 @@ import { googlePlaceResults } from "../utils/placeResults.js";
 import { placePhotoPath } from "./PlacePhoto.js";
 
 // Helper 1: getPlaces (No change here)
-export async function getPlaces({ lat, lng, radius = 5000, types = ["tourist_attraction"], apiKey }) {
+export async function getPlaces({ lat, lng, radius = 5000, types = ["tourist_attraction"], apiKey, signal = AbortSignal.timeout(providerDeadline()) }) {
   let allPlaces = [];
-  const signal = AbortSignal.timeout(providerDeadline());
   for (const type of types) {
     const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json`;
     const params = { location: `${lat},${lng}`, radius, type, key: apiKey };

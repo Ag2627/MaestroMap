@@ -1,4 +1,4 @@
-import { datedDestinationSchema, routeLookupSchema } from "../domain/trip/request.js";
+import { datedDestinationSchema, itineraryToolInputSchema, routeLookupSchema } from "../domain/trip/request.js";
 import { budgetToolInputSchema } from "../domain/trip/budgetContracts.js";
 import { resultSchemas, validateAgentResult } from "../domain/trip/results.js";
 
@@ -10,6 +10,10 @@ export const tools = Object.freeze({
   get_routes: {
     agent: "maps", input: routeLookupSchema,
     description: "Look up independent route alternatives for one supported transport mode. Returns metres, seconds and available encoded geometry.",
+  },
+  generate_itinerary: {
+    agent: "itinerary", input: itineraryToolInputSchema,
+    description: "Create dated itinerary suggestions from supplied candidates and any trusted evidence available in this planning run. Scheduling is deterministic unless AI ranking is enabled by the host.",
   },
   optimise_budget: {
     agent: "budget", input: budgetToolInputSchema,

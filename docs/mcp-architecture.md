@@ -6,9 +6,9 @@ MaestroMap exposes its existing travel lookups through MCP so a host can discove
 
 | Component | Role |
 |---|---|
-| Host | Owns the overall user interaction, tool policy and lifecycle. The demo is a host that invokes four fixed tools. The authenticated planner is a host when MCP mode is enabled. |
+| Host | Owns the overall user interaction, tool policy and lifecycle. The demo is a host that invokes five fixed tools. The authenticated planner is a host when MCP mode is enabled. |
 | Client | `Server/mcp/client.js` owns one MCP connection, discovers tools, invokes them, validates results and closes the connection. |
-| Server | `createTravelServer` in `Server/mcp/server.js` registers four tools using the official SDK. Importing the factory creates neither a connection nor any provider activity. |
+| Server | `createTravelServer` in `Server/mcp/server.js` registers five tools using the official SDK. Importing the factory creates neither a connection nor any provider activity. |
 | Tools | `get_weather`, `get_routes`, and `get_events` delegate to the travel services. `optimise_budget` returns a deterministic Budget Agent result. |
 | Transport | Independent hosts use the stdio entry point. The trip planner uses the SDK's Streamable HTTP transport with an injected in-process fetch. |
 
@@ -33,6 +33,7 @@ A location is a name string or `{ name, coordinates? }`. A coordinate pair uses 
 | `get_weather` | `destination`, `startDate`, `endDate`, optional IANA `timeZone` | `weather` result with dated Celsius readings, forecast timestamps or climate-month estimates, missing dates and source information. |
 | `get_routes` | `origin`, `destination`, optional `transportMode`. Modes are `DRIVE`, `BICYCLE`, `WALK`, `TWO_WHEELER` and `TRANSIT`. Default is `DRIVE`. | `maps` result with independent alternatives, stable identifiers, numeric metres and seconds, encoded geometry when available, and mode limitations. |
 | `get_events` | `destination`, `startDate`, `endDate`, optional IANA `timeZone` | `events` result with overlapping event dates, available venue details, provenance and a status that distinguishes empty results from failures. |
+| `generate_itinerary` | Destination, dates, timezone and itinerary options | Grounded dated suggestions, references, sources and limitations. |
 | `optimise_budget` | Canonical dates, traveller count, currency, preferred modes and optional budget and cost assumptions | Bounded transport and lodging comparisons with party totals, coverage, evidence and a recommendation when comparable. |
 
 The dated tools accept real inclusive `YYYY-MM-DD` dates for up to 31 days. No provider URL, credential, executable or general-purpose query arguments are accepted. Provider geographic and data quality limits are described in [Phase 03 service documentation](agent-services.md).
@@ -88,7 +89,7 @@ For an offline test, run `node --test test/mcp-planning.test.js` from `Server`. 
 ## Trust boundaries, limits and observability
 
 - The public API admits a user once. Its existing JWT and shared rate-limit bucket govern the request before planning. The private client is scoped to that admitted run. The user identifier stays in the trusted server call. Tool envelopes carry no JWT, database URI, user ID, or unrelated trip preferences.
-- The private handler uses a 16 KiB body bound. One run can dispatch each approved tool at most once, with a total cap of four calls and three simultaneous provider executions. The Budget stage runs after the travel calls. Each service keeps its own provider limits. The planning deadline includes discovery and geocoding. Cancellation is forwarded promptly and cannot undo work an upstream provider already accepted.
+- The private handler uses a 16 KiB body bound. One run can dispatch each approved tool at most once, with a total cap of five calls and three simultaneous provider executions. The Budget and Itinerary stages run downstream of the travel calls. Each service keeps its own provider limits. The planning deadline includes discovery and geocoding. Cancellation is forwarded promptly and cannot undo work an upstream provider already accepted.
 - Independent stdio trusts its explicitly chosen launcher. It keeps its own transport, environment allowlist and limits, including 100 calls over the connection lifetime and up to four concurrent invocations. No browser route reaches either MCP interface.
 - The in-memory `execution` trace includes the context run ID, selected mode, negotiated revision, discovery status, discovered and dispatched tools, overall data availability, and a bounded entry per intended tool. Each entry records UTC start and completion, duration in milliseconds, result status, whether an MCP call was dispatched and a safe reason code when present. It excludes arguments, user identity, provider data and credentials. It is not persisted or logged by default.
 - HTTP response bodies retain the existing schema. Bounded diagnostic headers expose `X-Trip-Execution-Mode`, `X-Trip-Run-Id`, `X-Trip-Mcp-Invocations`, `X-Trip-Mcp-Protocol` when negotiated, and `X-Trip-Data-Availability`. The availability header distinguishes usable data, successful empty lookups, and runs with no usable provider result. The invocation count records actual `tools/call` dispatches, including a dispatched call that ends in a tool error.
@@ -113,4 +114,4 @@ flowchart LR
   Places["Attractions and accommodation choices"] --> Itinerary
 ```
 
-The Budget stage consumes validated trip preferences, route alternatives and explicit price evidence. The private planner invokes it after incorporating the travel results when `budgetOptions` or `totalBudget` is present. The independent stdio tool accepts caller-provided prices. See [Budget Agent contracts](budget-agent.md) for pricing rules. The Itinerary stage can use dated forecasts and events, travel timing, budget constraints, attractions and accommodation choices when those inputs are available. The planning context provides the handoff. MCP discovery lists the four implemented tools.
+The Budget stage consumes validated trip preferences, route alternatives and explicit price evidence. The private planner invokes it after incorporating the travel results when `budgetOptions` or `totalBudget` is present. The independent stdio tool accepts caller-provided prices. See [Budget Agent contracts](budget-agent.md) for pricing rules. The Itinerary stage can use dated forecasts and events, travel timing, budget constraints, attractions and accommodation choices when those inputs are available. The planning context provides the handoff. MCP discovery lists the five implemented tools. The [Itinerary Agent](itinerary-agent.md) runs when itinerary options are supplied.

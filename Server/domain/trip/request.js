@@ -1,5 +1,6 @@
 import Joi from "joi";
 import { budgetOptionsSchema } from "./budgetContracts.js";
+import { createItineraryInputSchema, itineraryOptionsSchema } from "./itineraryContracts.js";
 import { amountMinor, bounded, currency, date, dateRange, location, mapsModes, text, transportMode } from "./primitives.js";
 
 const MAX_TRIP_DAYS = 31;
@@ -15,14 +16,18 @@ export const tripTimeZone = Joi.string().max(100).pattern(/^[A-Za-z][A-Za-z0-9_+
   }
 }).messages({ "any.invalid": "{{#label}} must be a valid IANA time zone" });
 
+const interests = Joi.array().items(text(80)).min(1).max(10).unique();
+export const itineraryToolInputSchema = createItineraryInputSchema(tripTimeZone, interests);
+
 const options = {
   travellerCount: bounded(50).strict(),
   transportModes: Joi.array().items(transportMode).min(1).max(6).unique(),
   currency,
   totalBudget: Joi.object({ amountMinor: amountMinor.required() }),
   budgetOptions: budgetOptionsSchema,
+  itineraryOptions: itineraryOptionsSchema,
   preferences: Joi.object({
-    interests: Joi.array().items(text(80)).min(1).max(10).unique(),
+    interests,
     accommodationStyle: text(80),
     notes: text(400),
   }).min(1),
