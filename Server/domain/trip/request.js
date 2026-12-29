@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { amountMinor, bounded, currency, date, dateRange, location, text, transportMode } from "./primitives.js";
+import { amountMinor, bounded, currency, date, dateRange, location, mapsModes, text, transportMode } from "./primitives.js";
 
 const MAX_TRIP_DAYS = 31;
 const DEFAULT_CURRENCY = "INR";
@@ -39,6 +39,16 @@ export const tripRequestSchema = Joi.object({ ...fields, currency: currency.requ
   .custom(dateRange("startDate", "endDate", MAX_TRIP_DAYS)).required();
 
 const locationInput = Joi.alternatives().try(text(), location);
+
+export const datedDestinationSchema = Joi.object({
+  destination: locationInput.required(),
+  startDate: date.required(), endDate: date.required(), timeZone: tripTimeZone,
+}).custom(dateRange("startDate", "endDate", MAX_TRIP_DAYS)).required();
+
+export const routeLookupSchema = Joi.object({
+  origin: locationInput.required(), destination: locationInput.required(),
+  transportMode: Joi.string().valid(...mapsModes).default(DEFAULT_MODE),
+}).required();
 
 export const tripPlanInputSchema = Joi.object({
   ...fields,

@@ -115,7 +115,7 @@ export function normalizeEvents(result) {
   }
   if (!events.length && (result.data.events.length || meta.invalidRows)) return failure(base);
   const data = { events };
-  const limitations = meta.ticketmasterUnavailable ? [meta.ticketmasterUnavailable] : [];
+  const limitations = [meta.ticketmasterUnavailable, meta.localUnavailable].filter(Boolean);
   if (meta.ticketmasterTruncated || meta.localTruncated) limitations.push("Search results reached or may exceed the result cap.");
   if (!events.length) return {
     ...base, status: "empty", data, limitations,

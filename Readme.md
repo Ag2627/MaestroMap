@@ -114,6 +114,10 @@ The planner now builds a validated internal trip context and adapts it to the ex
 
 Weather, Maps and Events use reusable services, and Weather and Ticketmaster share one destination resolution per plan. [Provider service interfaces and limitations](docs/agent-services.md) covers standalone and planning flows, coverage, billing and future MCP registration.
 
+## Phase 04 local MCP
+
+Run `npm run mcp:demo` from `Server` to discover and invoke the Weather, Maps and Events tools over stdio using offline fixtures. [MCP architecture and setup](docs/mcp-architecture.md) describes local trust, tool contracts and future planner integration.
+
 # 🧭 Problem It Solves
 
 ## 🌍 The Real-World Problem

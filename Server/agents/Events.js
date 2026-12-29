@@ -137,6 +137,11 @@ export async function getEvents(input, {
   let location;
   const failure = (error) => normalizeEvents({ ...agentFailure("EventAgent", error), metadata });
 
+  if (!key && !findLocal) {
+    return failure(new ApiError(503, "configuration_missing", "Missing configuration: TICKETMASTER_API_KEY."));
+  }
+  if (!findLocal) metadata.localUnavailable = "The local event inventory is disabled for this connection.";
+
   if (key) {
     try {
       const lookup = await (resolution ?? resolve(destination, { signal: geocodingSignal(signal), http }));
@@ -149,7 +154,7 @@ export async function getEvents(input, {
           name: location.name, country: location.countryCode, coordinates: location.coordinates, source: location.source,
         };
         events = await ticketmasterEvents(input, location, key, http, signal, metadata);
-      } else if (lookup.status === "failure" && lookup.reason.code !== "configuration_missing") {
+      } else if (!findLocal || (lookup.status === "failure" && lookup.reason.code !== "configuration_missing")) {
         throw new ApiError(502, lookup.reason.code, lookup.reason.message);
       } else {
         metadata.ticketmasterUnavailable = `Ticketmaster location lookup unavailable. ${lookup.reason.message}`;
@@ -163,7 +168,7 @@ export async function getEvents(input, {
     if (destination.coordinates) location = { coordinates: destination.coordinates };
   }
 
-  if (!events.length) {
+  if (!events.length && findLocal) {
     try {
       const clock = calendar(input.timeZone);
       const [city, ...qualifiers] = destination.name.split(",");

@@ -1,8 +1,8 @@
 import Joi from "joi";
 import { ApiError } from "../utils/apiError.js";
 
-import { bounded, date, dateRange, latitude as lat, location, longitude, mapsModes, text } from "../domain/trip/primitives.js";
-import { tripPlanInputSchema, tripTimeZone } from "../domain/trip/request.js";
+import { bounded, date, dateRange, latitude as lat, longitude, mapsModes, text } from "../domain/trip/primitives.js";
+import { datedDestinationSchema, tripPlanInputSchema } from "../domain/trip/request.js";
 
 const coordinates = Joi.object({ lat, lon: longitude, name: text() }).required();
 const namedCoordinates = coordinates.keys({ name: text().required() });
@@ -20,11 +20,7 @@ export const requestSchemas = {
   signin: Joi.object({ email, password: Joi.string().max(512, "utf8").required() }),
   verification: Joi.object({ token: Joi.string().hex().length(64).required() }),
   plan: tripPlanInputSchema,
-  datedDestination: Joi.object({
-    destination: Joi.alternatives().try(text(), location).required(),
-    startDate: date.required(), endDate: date.required(), timeZone: tripTimeZone,
-  })
-    .custom(dateRange("startDate", "endDate", 31)),
+  datedDestination: datedDestinationSchema,
   routes: Joi.object({
     origin: text().required(), destination: text().required(),
     travelMode: Joi.string().valid(...mapsModes).required(),

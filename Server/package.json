@@ -7,13 +7,17 @@
   "scripts": {
     "test": "node --test",
     "start": "node local.js",
-    "dev": "nodemon local.js"
+    "dev": "nodemon local.js",
+    "mcp:stdio": "node mcp/stdio.js",
+    "mcp:demo": "node mcp/demo.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "axios": "^1.12.2",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.2",
@@ -22,7 +26,7 @@
     "crypto": "^1.0.1",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
-    "joi": "^18.0.1",
+    "joi": "18.3.2",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.18.3",
     "node-cron": "^4.2.1",

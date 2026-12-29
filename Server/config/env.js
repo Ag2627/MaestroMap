@@ -1,7 +1,10 @@
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
-dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
+// Local MCP receives only the configuration explicitly provided by its launcher.
+if (process.env.MAESTROMAP_MCP_STDIO !== "1") {
+  dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
+}
 
 export class ConfigurationError extends Error {
   constructor(message) {
