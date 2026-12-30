@@ -1,6 +1,7 @@
 import express from "express";
 import { getTopHotelPriceRange } from "../controllers/hotelController.js";
 import { fetchCityCode } from "../controllers/cityCodeController.js";
+import { compareTripDestinations } from "../controllers/Comparison.js";
 import { orchestrateTrip } from "../controllers/Orchestrator.js";
 import { getFlightCost } from "../agents/flightService.js";
 import { findBestRoutes } from "../agents/Routes.js";
@@ -19,7 +20,10 @@ export default function tripRoutes(limit) {
   router.get("/place-photo", limit("photo"), validate(schema.photo, "query"), authorizePlacePhoto,
     limit("ticket", (req) => req.validated.query.sig.toLowerCase()), servePlacePhoto);
 
-  router.use(protect, limit("provider", (req) => req.user.userid));
+  const userId = (req) => req.user.userid;
+  router.post("/compare", protect, validate(schema.destinationComparison), limit("provider", userId, 2), compareTripDestinations);
+
+  router.use(protect, limit("provider", userId));
   router.post("/plan", validate(schema.plan), orchestrateTrip);
   router.post("/weather", validate(schema.datedDestination), TripWeather);
   router.post("/events", validate(schema.datedDestination), EventsController);

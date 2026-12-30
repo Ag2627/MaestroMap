@@ -61,14 +61,14 @@ const openPrivateMcp = async (options) => (await import("../mcp/planExecution.js
 export async function planTripContext(validatedInput, {
   resolve = resolveLocation, weather = getWeather, events = getEvents, maps = getMaps, budgetAgent = getBudget,
   itineraryAgent = getItinerary, discoverCandidates = discoverActivityCandidates,
-  signal: callerSignal, ownerId, openMcp = openPrivateMcp,
+  signal: callerSignal, ownerId, routingDestination, openMcp = openPrivateMcp,
 } = {}) {
   const mode = readTripPlannerExecution();
   const context = createTripContext(validatedInput);
   const { destination, origin, startDate, endDate, transportModes, timeZone } = context.request;
   const transportMode = transportModes.find((mode) => mapsModes.includes(mode));
   if (transportModes.length > 1) context.limitations.push("Routing queries at most one supported preferred mode in request order.");
-  if (origin && transportMode && !destination.coordinates) {
+  if (origin && transportMode && !(routingDestination ?? destination).coordinates) {
     context.limitations.push("Maps resolves the supplied address independently. The route endpoint may differ from the shared weather and event location.");
   }
 
@@ -84,7 +84,7 @@ export async function planTripContext(validatedInput, {
   const specs = [
     { agent: "weather", tool: "get_weather", input, needsLocation: true },
     { agent: "events", tool: "get_events", input, needsLocation: Boolean(ticketmasterKey()) },
-    { agent: "maps", tool: "get_routes", input: { origin, destination, transportMode }, skip: !origin || !transportMode },
+    { agent: "maps", tool: "get_routes", input: { origin, destination: routingDestination ?? destination, transportMode }, skip: !origin || !transportMode },
   ];
   let mapsForBudget;
   const budgetService = (args, options) => budgetAgent(args, { ...options, mapsResult: mapsForBudget });

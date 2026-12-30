@@ -2,6 +2,7 @@ import Joi from "joi";
 import { ApiError } from "../utils/apiError.js";
 
 import { bounded, date, dateRange, latitude as lat, longitude, mapsModes, text } from "../domain/trip/primitives.js";
+import { comparisonRequestSchema } from "../domain/trip/comparison.js";
 import { datedDestinationSchema, tripPlanInputSchema } from "../domain/trip/request.js";
 
 const coordinates = Joi.object({ lat, lon: longitude, name: text() }).required();
@@ -20,6 +21,7 @@ export const requestSchemas = {
   signin: Joi.object({ email, password: Joi.string().max(512, "utf8").required() }),
   verification: Joi.object({ token: Joi.string().hex().length(64).required() }),
   plan: tripPlanInputSchema,
+  destinationComparison: comparisonRequestSchema,
   datedDestination: datedDestinationSchema,
   routes: Joi.object({
     origin: text().required(), destination: text().required(),

@@ -3,23 +3,23 @@ import { readRatePolicies } from "../config/protection.js";
 import RateBucket from "../models/RateBucket.js";
 import { ApiError, sendError } from "../utils/apiError.js";
 
-export async function consumeMongoBucket({ key, expiresAt, limit }) {
+export async function consumeMongoBucket({ key, expiresAt, limit, weight = 1 }) {
   await RateBucket.init();
-  const update = [{ $set: {
-    expiresAt,
-    count: { $min: [limit + 1, { $add: [{ $ifNull: ["$count", 0] }, 1] }] },
-  } }];
-  const options = { upsert: true, returnDocument: "after", maxTimeMS: 2000 };
+  const spent = { $ifNull: ["$count", 0] };
+  const next = { $add: [spent, weight] };
+  const update = [{ $set: { expiresAt, count: { $cond: [{ $lte: [next, limit] }, next, spent] } } }];
+  const options = { upsert: true, returnDocument: "before", maxTimeMS: 2000 };
+  const charged = (record) => (record?.count ?? 0) + weight;
   try {
-    return (await RateBucket.collection.findOneAndUpdate({ _id: key }, update, options)).count;
+    return charged(await RateBucket.collection.findOneAndUpdate({ _id: key }, update, options));
   } catch (error) {
     if (error.code !== 11000) throw error;
-    return (await RateBucket.collection.findOneAndUpdate({ _id: key }, update, { ...options, upsert: false })).count;
+    return charged(await RateBucket.collection.findOneAndUpdate({ _id: key }, update, { ...options, upsert: false }));
   }
 }
 
 export function createRateLimiter(policies, { consume = consumeMongoBucket, now = Date.now } = {}) {
-  return (scope, identify) => async (req, res, next) => {
+  return (scope, identify, weight = 1) => async (req, res, next) => {
     policies ??= readRatePolicies();
     const { limit, windowMs } = policies[scope];
     const time = now();
@@ -28,7 +28,7 @@ export function createRateLimiter(policies, { consume = consumeMongoBucket, now 
     const key = createHash("sha256").update(JSON.stringify([scope, identity, reset])).digest("hex");
     let count;
     try {
-      count = await consume({ key, expiresAt: new Date(reset), limit });
+      count = weight > limit ? limit + 1 : await consume({ key, expiresAt: new Date(reset), limit, weight });
     } catch {
       return next(new ApiError(503, "rate_limit_unavailable", "Request protection is temporarily unavailable."));
     }

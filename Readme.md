@@ -40,7 +40,7 @@ Open `http://localhost:5173`. The local backend waits for MongoDB before opening
 | Account signup and verification | Gmail SMTP requires `EMAIL_USER`, `EMAIL_PASS`, and `FRONTEND_URL`. `FRONTEND_URL` also adds your frontend origin to the API CORS allowlist. |
 | Maps, Routes, and Places | `GOOGLE_MAPS_API_KEY` is the server key for Google Routes and Places. `VITE_GOOGLE_MAPS_API_KEY` is a separate HTTP-referrer-restricted browser key for Maps JavaScript and Places. Google Places photos are served through the API. |
 | Weather and events | `OPENWEATHER_API_KEY` enables forecast and geocoding. `TICKETMASTER_API_KEY` enables external event search when geocoding is configured. Events can also be read from MongoDB. |
-| Nearby places and AI generation | `OPENTRIP_API_KEY` enables OpenTripMap. `GEMINI_API_KEY` with the server Maps key enables AI itinerary and comparison features. |
+| Nearby places and AI generation | `OPENTRIP_API_KEY` enables OpenTripMap. `GEMINI_API_KEY` enables AI-assisted itinerary features when allowed by configuration. |
 | Lodging and flight lookups | `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` enable the Amadeus test API. `TRAVELPAYOUTS_TOKEN` enables the flight lookup endpoint. |
 | Google Calendar | `VITE_GOOGLE_CLIENT_ID` is the public Google OAuth web client ID. Enable Calendar and register the frontend origin in Google Cloud. |
 
@@ -195,7 +195,7 @@ Generates a **smart itinerary** automatically — based on time, distance, inter
 ---
 
 ### ⚖️ Two Places Comparison
-Allows users to **compare two destinations** based on cost, and popularity.  
+Compares dated weather, one-way routes, party price evidence and relevant local events for two destinations with the same origin and dates. See the [destination comparison contract](docs/destination-comparison.md).
 
 [![Screenshot-17.png](https://i.postimg.cc/zf1bMJJf/Screenshot-17.png)](https://postimg.cc/ZWV5vzvk)
 

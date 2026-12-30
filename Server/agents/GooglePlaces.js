@@ -33,11 +33,11 @@ export function sortPlaces(places, sortType) {
 
 
 
-export const fetchAndProcessPlaces = async ({ destination, radius = 10000, types = "tourist_attraction", sort = "rating", limit = 100 }) => {
+export const fetchAndProcessPlaces = async ({ destination, radius = 10000, types = "tourist_attraction", sort = "rating", limit = 100 }, { signal } = {}) => {
   const { GOOGLE_MAPS_API_KEY: apiKey } = requireEnv(["GOOGLE_MAPS_API_KEY"]);
   const typeArray = Array.isArray(types) ? types : types.split(",");
 
-  let places = await getPlaces({ lat: destination.lat, lng: destination.lon, radius, types: typeArray, apiKey });
+  let places = await getPlaces({ lat: destination.lat, lng: destination.lon, radius, types: typeArray, apiKey, signal });
 
   places = sortPlaces(places, sort).slice(0, Number(limit));
 

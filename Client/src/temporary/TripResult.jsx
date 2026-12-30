@@ -1,8 +1,10 @@
 import React from 'react';
+import DestinationComparisonResult from "./DestinationComparisonResult";
 import { FaStar, FaTrophy, FaRegCommentDots } from "react-icons/fa";
 
 // This is the main component that displays the entire trip plan
-export default function TripResult({ plan }) {
+export default function TripResult({ plan, comparison }) {
+  if (comparison) return <DestinationComparisonResult comparison={comparison} />;
   if (!plan) return null;
 
   // We put both destinations into an array to easily map over them
@@ -32,7 +34,7 @@ export default function TripResult({ plan }) {
       <div className="bg-white p-6 rounded-xl shadow-md border border-gray-200">
         <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center">
             <FaRegCommentDots className="mr-3 text-orange-500" />
-            AI's Detailed Analysis
+            Attraction Summary
         </h2>
         <p className="text-gray-600 leading-relaxed">{plan.comparison.text}</p>
       </div>
