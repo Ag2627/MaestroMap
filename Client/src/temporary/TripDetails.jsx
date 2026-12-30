@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ItineraryDisplay from './ItineraryDisplay'; // Import the reusable component
+import SavedPlanDetails from "./SavedPlanDetails";
+import CalendarExport from "./CalendarExport";
 import { FaArrowLeft, FaTachometerAlt } from 'react-icons/fa';
 
 export default function TripDetails() {
@@ -15,23 +17,27 @@ export default function TripDetails() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchTripDetails = async () => {
       if (!user?.token) {
         setIsLoading(false);
         return;
       }
       try {
-        const response = await apiFetch(`/itinerary/${tripId}`);
+        setIsLoading(true);
+        setError(null);
+        const response = await apiFetch(`/itinerary/${tripId}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]) });
         const data = await response.json();
-        setTrip(data);
+        if (!controller.signal.aborted) setTrip(data);
       } catch (err) {
-        setError(err.message);
+        if (!controller.signal.aborted) setError(err.message);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     };
 
     fetchTripDetails();
+    return () => controller.abort();
   }, [tripId, user]);
 
   if (isLoading) {
@@ -73,11 +79,13 @@ export default function TripDetails() {
             </Link>
         </div>
         
-        {trip ? (
-          <ItineraryDisplay
-            itinerary={trip.itineraryData}
-            destinationName={trip.destinationName}
-          />
+        {user && trip?.user === user.id && trip?._id === tripId?.toLowerCase() ? (
+          <>
+            {trip.schemaVersion === 2 ? <SavedPlanDetails snapshot={trip.snapshot} />
+              : <ItineraryDisplay itinerary={trip.itineraryData} destinationName={trip.destinationName} />}
+            {(trip.schemaVersion !== 2 || trip.snapshot.results.itinerary?.data?.days.length > 0)
+              && <CalendarExport trip={trip} ownerId={user.id} />}
+          </>
         ) : (
             <div className="text-center p-10 bg-white rounded-xl shadow-md">
                 <p className="text-gray-600">Trip details could not be loaded.</p>

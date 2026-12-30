@@ -42,7 +42,12 @@ export function createApp({ ensureReady, rateStore, rateClock, ratePolicies } = 
   }
 
   app.use("/auth", limit("auth"));
-  app.use(express.json({ limit: "32kb" }));
+  const json = express.json({ limit: "32kb" });
+  app.use((req, res, next) => {
+    // The authenticated versioned save route applies its own bounded JSON parser.
+    if (req.method === "POST" && /^\/itinerary\/save-plan\/?$/i.test(req.path)) return next();
+    return json(req, res, next);
+  });
   app.use(express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 30 }));
   app.use("/auth", userRoutes(limit));
   app.use("/trip", tripRoutes(limit));

@@ -1,12 +1,11 @@
-import { apiFetch, resolvePlacePhoto } from "../lib/api";
-import { useEffect, useState, useRef } from "react";
+import { apiFetch, apiPost, resolvePlacePhoto } from "../lib/api";
+import { useState, useRef } from "react";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FaMapMarkerAlt, FaCalendarAlt, FaBookOpen, FaPlaneDeparture, FaCar } from "react-icons/fa"
-import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
-import { setAccessToken, ensureTravelPlannerCalendar, insertEvent } from "../utils/GoogleCalendar";
+import CalendarExport from "./CalendarExport";
 
 import ItineraryDisplay from "./ItineraryDisplay"; 
 import { Button } from '../components/ui/button';
@@ -18,31 +17,6 @@ const UNWANTED_PLACE_TYPES = new Set(["school", "college", "university", "bank",
 const UNWANTED_PLACE_KEYWORDS = ["school", "bank", "atm", "college", "university", "post office"];
 const libraries = ["places"];
 
-const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
-const calendarConfigured = googleClientId && !/^<[^>]+>$/.test(googleClientId);
-
-function CalendarConnectButton({ connected, onConnect }) {
-  const login = useGoogleLogin({
-    scope: "https://www.googleapis.com/auth/calendar",
-    onSuccess: ({ access_token }) => {
-      setAccessToken(access_token);
-      onConnect(true);
-      toast.success("Connected to Google Calendar!");
-    },
-    onError: () => toast.error("Failed to connect Google account."),
-  });
-
-  return (
-    <button
-      onClick={() => login()}
-      className={`w-full py-3 font-semibold rounded-md transition ${connected ? "bg-blue-200 text-blue-800 cursor-default" : "bg-blue-600 text-white hover:bg-blue-700"}`}
-      disabled={connected}
-    >
-      {connected ? "Google Connected" : "Connect Google Calendar"}
-    </button>
-  );
-}
-
 export default function ItineraryGenerator() {
   // --- UNIFIED STATE from both components ---
   const [days, setDays] = useState(3);
@@ -53,13 +27,12 @@ export default function ItineraryGenerator() {
   const [topFood, setTopFood] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isConnectedToGoogle, setIsConnectedToGoogle] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [savedId, setSavedId] = useState(null);
+  const [plannedDestination, setPlannedDestination] = useState("");
+  const saving = useRef(false);
 
   const destAutoRef = useRef(null);
   const { user } = useAuth();
-  useEffect(() => () => setAccessToken(null), []);
 
   const { isLoaded } = useJsApiLoader({
     googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
@@ -122,6 +95,8 @@ export default function ItineraryGenerator() {
 
     setIsLoading(true);
     setItinerary(null);
+    setSavedId(null);
+    setPlannedDestination(place.name);
     setTopPlaces([]);
     setTopHotels([]);
     setTopFood([]);
@@ -171,89 +146,25 @@ export default function ItineraryGenerator() {
 
   // --- SAVE HANDLER (now with toasts) ---
   const handleSaveItinerary = async () => {
-    if (!itinerary || !user) return;
-    const place = destAutoRef.current?.getPlace();
-    if (!place) return;
+    if (!itinerary || !user || savedId || saving.current) return;
+    saving.current = true;
 
     setIsSaving(true);
 
     try {
-      await toast.promise(apiFetch("/itinerary/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ destinationName: place.name, itineraryData: itinerary }),
+      const saved = await toast.promise(apiPost("/itinerary/save", {
+        destinationName: plannedDestination, itineraryData: itinerary,
       }), {
         loading: "Saving to My Trips...",
         success: "Itinerary saved successfully!",
         error: (error) => error.message,
       });
+      setSavedId(saved.id);
     } catch {
       // The toast shows the API error.
     } finally {
+      saving.current = false;
       setIsSaving(false);
-    }
-  };
-
-  const handleSyncToCalendar = async () => {
-    if (!itinerary) { toast.error("Generate an itinerary first."); return; }
-    if (!isConnectedToGoogle) { toast.error("Connect your Google account first."); return; }
-
-    setSyncing(true);
-    toast.loading("Creating calendar & adding events...", { id: "sync" });
-
-    try {
-      const calendarId = await ensureTravelPlannerCalendar();
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      const base = new Date(startDate + "T00:00:00");
-      if (isNaN(base.getTime())) throw new Error("Invalid start date");
-
-      const created = [];
-      for (const day of itinerary) {
-        const dayIndex = (day.day_number || 1) - 1;
-
-        const times = [
-          [9, 12],
-          [13, 17],
-          [19, 21]
-        ].map(([startH, endH]) => {
-          const start = new Date(base); start.setDate(base.getDate() + dayIndex); start.setHours(startH, 0, 0, 0);
-          const end = new Date(start); end.setHours(endH, 0, 0, 0);
-          return [start, end];
-        });
-
-        const dayDescription = `
-Stay: ${day.stay_at}
-Meals:
- - Breakfast: ${day.meals?.breakfast?.name || "—"}
- - Lunch: ${day.meals?.lunch?.name || "—"}
- - Dinner: ${day.meals?.dinner?.name || "—"}
-
-Morning Visits:
-${(day.morning_visits || []).map(v => ` - ${v.name}: ${v.description}`).join("\n")}
-
-Afternoon Visits:
-${(day.afternoon_visits || []).map(v => ` - ${v.name}: ${v.description}`).join("\n")}
-
-Evening Activity:
-${day.evening_activity || "—"}
-        `.trim();
-
-        const events = times.map(([start, end], idx) => ({
-          summary: `Day ${day.day_number} — ${["Morning Plan", "Afternoon Plan", "Evening Activity"][idx]} (${day.stay_at})`,
-          description: dayDescription,
-          start: { dateTime: start.toISOString(), timeZone },
-          end: { dateTime: end.toISOString(), timeZone },
-          reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 60 }, { method: "email", minutes: 24 * 60 }] },
-        }));
-
-        for (const ev of events) { const resp = await insertEvent(calendarId, ev); created.push(resp); await new Promise(r => setTimeout(r, 200)); }
-      }
-
-      toast.success(`Created ${created.length} events in 'Travel Planner'`, { id: "sync" });
-    } catch (err) {
-      toast.error(err.message, { id: "sync" });
-    } finally {
-      setSyncing(false);
     }
   };
 
@@ -367,10 +278,6 @@ ${day.evening_activity || "—"}
               <option value="luxury">Luxury</option>
             </select>
 
-            <div className="md:col-span-2 space-y-2">
-              <label className="font-medium text-gray-700">Trip Start Date</label>
-              <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full p-3 border border-orange-300 rounded-lg" />
-            </div>
           </div>
 
 
@@ -379,7 +286,7 @@ ${day.evening_activity || "—"}
             {/* Primary Action: Plan My Trip */}
             <button
               onClick={handlePlanTrip}
-              disabled={isLoading}
+              disabled={isLoading || isSaving}
               className="flex-grow w-full text-lg py-3 px-6 bg-orange-500 text-white font-bold rounded-lg hover:bg-orange-600 hover:shadow-xl hover:-translate-y-1 transform transition-all duration-300 disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               <FaPlaneDeparture />
@@ -403,38 +310,21 @@ ${day.evening_activity || "—"}
             <div>
               <ItineraryDisplay
                 itinerary={itinerary}
-                destinationName={destAutoRef.current?.getPlace()?.name || ''}
+                destinationName={plannedDestination}
               />
               <div className="bg-white p-6 rounded-b-lg shadow-lg -mt-2 space-y-4">
                 {/* Save to My Trips */}
                 <button
                   onClick={handleSaveItinerary}
-                  disabled={isSaving}
+                  disabled={isSaving || Boolean(savedId)}
                   className="w-full py-3 bg-green-600 text-white font-semibold rounded-md hover:bg-green-700 transition disabled:bg-green-300"
                 >
-                  {isSaving ? "Saving..." : "Save This Itinerary to My Trips"}
+                  {isSaving ? "Saving..." : savedId ? "Saved to My Trips" : "Save This Itinerary to My Trips"}
                 </button>
 
-                {/* Google Calendar Actions */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {calendarConfigured ? (
-                    <GoogleOAuthProvider clientId={googleClientId}>
-                      <CalendarConnectButton connected={isConnectedToGoogle} onConnect={setIsConnectedToGoogle} />
-                    </GoogleOAuthProvider>
-                  ) : (
-                    <p className="self-center text-sm text-gray-600">Google Calendar is not configured.</p>
-                  )}
-                  <button
-                    onClick={handleSyncToCalendar}
-                    disabled={syncing || !isConnectedToGoogle}
-                    className="md:col-span-2 w-full py-3 bg-indigo-600 text-white font-semibold rounded-md hover:bg-indigo-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    {syncing ? "Syncing..." : "Sync to Google Calendar"}
-                  </button>
-                </div>
-                <p className="text-xs text-center text-gray-600 mt-2">
-                  Note: Syncing creates a calendar named <strong>Travel Planner</strong> in your Google account and adds events to it.
-                </p>
+                {savedId ? <CalendarExport ownerId={user.id} trip={{
+                  _id: savedId, destinationName: plannedDestination, itineraryData: itinerary,
+                }} /> : <p className="text-sm text-gray-600">Save this itinerary to review dates and export it to Google Calendar.</p>}
               </div>
             </div>
 

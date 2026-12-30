@@ -46,6 +46,7 @@ const TripCard = ({ trip, onDelete, isDeleting }) => {
             <h2 className="text-2xl font-semibold text-orange-600 group-hover:text-orange-700 transition-colors duration-300">
               {trip.destinationName}
             </h2>
+            {trip.schemaVersion === 2 && <p className="text-gray-700 text-sm">{trip.startDate} to {trip.endDate} ? Saved snapshot</p>}
             <p className="text-gray-500 text-sm mt-1">
               Saved on:{" "}
               <span className="font-medium text-gray-600">
@@ -70,6 +71,7 @@ const TripCard = ({ trip, onDelete, isDeleting }) => {
 export default function MyTrips() {
   const [trips, setTrips] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const { user } = useAuth();
 
@@ -81,9 +83,11 @@ export default function MyTrips() {
       }
 
       try {
+        setIsLoading(true);
+        setLoadError(null);
         setTrips(await listSavedTrips());
       } catch (err) {
-        toast.error(err.message);
+        setLoadError(err.message);
       } finally {
         setIsLoading(false);
       }
@@ -158,7 +162,7 @@ export default function MyTrips() {
           My Trips
         </h1>
 
-        {trips.length > 0 ? (
+        {loadError ? <p role="alert" className="text-red-700">{loadError}</p> : trips.length > 0 ? (
           <div className="space-y-6">
             {trips.map((trip) => (
               <TripCard

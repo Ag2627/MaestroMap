@@ -42,7 +42,7 @@ Open `http://localhost:5173`. The local backend waits for MongoDB before opening
 | Weather and events | `OPENWEATHER_API_KEY` enables forecast and geocoding. `TICKETMASTER_API_KEY` enables external event search when geocoding is configured. Events can also be read from MongoDB. |
 | Nearby places and AI generation | `OPENTRIP_API_KEY` enables OpenTripMap. `GEMINI_API_KEY` enables AI-assisted itinerary features when allowed by configuration. |
 | Lodging and flight lookups | `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` enable the Amadeus test API. `TRAVELPAYOUTS_TOKEN` enables the flight lookup endpoint. |
-| Google Calendar | `VITE_GOOGLE_CLIENT_ID` is the public Google OAuth web client ID. Enable Calendar and register the frontend origin in Google Cloud. |
+| Google Calendar | `VITE_GOOGLE_CLIENT_ID` is the public Google OAuth web client ID. Enable Calendar, register the frontend origin and configure the app-created calendar scope. See [saved trips and Calendar export](docs/trip-persistence-calendar.md). |
 
 Only configure providers for features you plan to use. Vite publishes `VITE_` variables in the browser bundle. Keep backend credentials in the server environment. On Vercel, set backend configuration on the Server project and frontend build variables on the Client project. The Server project still uses `server.js` as its serverless entry point and connects to MongoDB on the first request that needs application readiness.
 

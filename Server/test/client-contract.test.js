@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { apiFetch, SESSION_EXPIRED_EVENT } from "../../Client/src/lib/api.js";
-import { insertEvent, setAccessToken } from "../../Client/src/utils/GoogleCalendar.js";
+import { calendarClient } from "../../Client/src/utils/GoogleCalendar.js";
 
 test("protected frontend requests carry the app session and clear it on HTTP 401", async (t) => {
   const storage = new Map([["token", "old-fixture"], ["user", "{}"]]);
@@ -32,12 +32,14 @@ test("protected frontend requests carry the app session and clear it on HTTP 401
 });
 
 test("Calendar insertion rejects failed HTTP responses and unconfirmed creates", async (t) => {
-  setAccessToken("calendar-fixture");
-  t.after(() => setAccessToken(null));
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ error: "provider diagnostic" }, { status: 403 }));
-  await assert.rejects(insertEvent("calendar-id", {}), { message: "Google Calendar request failed (HTTP 403)." });
-  fetch.mock.mockImplementation(async () => Response.json({}));
-  await assert.rejects(insertEvent("calendar-id", {}), { message: "Google Calendar did not confirm the event was created." });
-  fetch.mock.mockImplementation(async () => Response.json({ id: "event-fixture" }));
-  assert.deepEqual(await insertEvent("calendar-id", {}), { id: "event-fixture" });
+  const send = t.mock.method(globalThis, "fetch", async () => Response.json({ error: "provider diagnostic" }, { status: 403 }));
+  const client = calendarClient({ value: "calendar-fixture", expiresAt: Date.now() + 60000 });
+  const resource = {
+    id: "eventf17", extendedProperties: { private: { maestroMapVersion: "1", maestroMapActivity: "eventf17" } },
+  };
+  await assert.rejects(client.writeEvent("calendar-id", resource), { code: "permission" });
+  send.mock.mockImplementation(async () => Response.json({}));
+  await assert.rejects(client.writeEvent("calendar-id", resource), { code: "unknown_outcome" });
+  send.mock.mockImplementation(async () => Response.json(resource));
+  assert.equal(await client.writeEvent("calendar-id", resource), "created");
 });

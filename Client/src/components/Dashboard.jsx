@@ -1,4 +1,4 @@
-import { apiFetch, listSavedTrips } from "../lib/api";
+import { apiFetch, apiPost, listSavedTrips } from "../lib/api";
 // // import { useState, useEffect } from 'react';
 // // // import axios from 'axios'; // 1. REMOVED: No longer needed for API calls.
 // // import { Button } from './ui/button';
@@ -823,7 +823,7 @@ import { apiFetch, listSavedTrips } from "../lib/api";
 //     </div>
 //   );
 // }
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -848,6 +848,12 @@ export default function Dashboard({ onLogout }) {
   const [formData, setFormData] = useState({ origin: '', destination: '', startDate: '', endDate: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [summary, setSummary] = useState(null);
+  const [datedItinerary, setDatedItinerary] = useState(false);
+  const [timeZone, setTimeZone] = useState("");
+  const [draft, setDraft] = useState(null);
+  const [savedId, setSavedId] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const saving = useRef(false);
 
   useEffect(() => {
     const fetchTrips = async () => {
@@ -921,20 +927,47 @@ export default function Dashboard({ onLogout }) {
     }
     setIsSubmitting(true);
     setSummary(null);
+    setDraft(null);
+    setSavedId(null);
     try {
-      const res = await apiFetch(`/trip/plan`, {
+      const res = await apiFetch("/trip/plan?snapshot=1", {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({
+          ...formData, ...(datedItinerary && { itineraryOptions: {} }),
+          ...(datedItinerary && timeZone.trim() && { timeZone: timeZone.trim() }),
+        })
       });
       const data = await res.json();
       setSummary(data.tripPlan || null);
+      if (data.snapshot) setDraft({ idempotencyKey: crypto.randomUUID(), snapshot: data.snapshot });
+      else if (data.snapshotUnavailable) toast.error("This trip summary could not be prepared for saving.");
     } catch (err) {
       toast.error(err.message);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  async function saveSnapshot() {
+    if (!draft || savedId || saving.current) return;
+    saving.current = true;
+    setIsSaving(true);
+    try {
+      const saved = await apiPost("/itinerary/save-plan", draft);
+      setSavedId(saved.id);
+      const { origin, destination, startDate, endDate } = draft.snapshot.request;
+      setTrips((previous) => [{
+        _id: saved.id, schemaVersion: 2, originName: origin?.name, destinationName: destination.name,
+        startDate, endDate, createdAt: new Date().toISOString(),
+      }, ...previous.filter(({ _id }) => _id !== saved.id)]);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
+    }
+  }
 
   if (!user) return (
     <div className="flex flex-col items-center justify-center w-full min-h-screen p-4 bg-gradient-to-br from-orange-50 via-white to-orange-100">
@@ -1002,7 +1035,7 @@ export default function Dashboard({ onLogout }) {
         {/* Plan Adventure Modal */}
         {showForm && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-3xl p-8 md:p-10 w-full max-w-lg shadow-xl relative">
+            <div className="bg-white rounded-3xl p-8 md:p-10 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl relative">
               <button onClick={() => setShowForm(false)} className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 font-bold text-lg">&times;</button>
               <h3 className="text-2xl font-bold text-gray-900 mb-6">Plan New Adventure</h3>
               <form className="space-y-4" onSubmit={handleSubmitAdventure}>
@@ -1012,7 +1045,13 @@ export default function Dashboard({ onLogout }) {
                   <input type="date" name="startDate" value={formData.startDate} onChange={handleInputChange} className="w-1/2 border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-orange-400" required />
                   <input type="date" name="endDate" value={formData.endDate} onChange={handleInputChange} className="w-1/2 border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-orange-400" required />
                 </div>
-                <button type="submit" disabled={isSubmitting} className="w-full bg-orange-500 text-white font-semibold py-3 rounded-lg hover:bg-orange-600 transition-all duration-300">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={datedItinerary} onChange={(event) => setDatedItinerary(event.target.checked)} /> Include a dated itinerary
+                </label>
+                {datedItinerary && <label className="grid gap-1 text-sm">Destination time zone (optional)
+                  <input type="text" value={timeZone} placeholder="Asia/Kolkata" onChange={(event) => setTimeZone(event.target.value)} className="border rounded-lg px-3 py-2" />
+                </label>}
+                <button type="submit" disabled={isSubmitting || isSaving} className="w-full bg-orange-500 text-white font-semibold py-3 rounded-lg hover:bg-orange-600 transition-all duration-300">
                   {isSubmitting ? "Planning..." : "Plan Adventure"}
                 </button>
               </form>
@@ -1030,6 +1069,9 @@ export default function Dashboard({ onLogout }) {
                       <p>Average Duration: {computeAverages(summary.agents.map).avgDuration} hrs</p>
                     </>
                   )}
+                  {savedId ? <Link to={"/my-trips/" + savedId} className="text-orange-800 underline">View saved trip</Link>
+                    : draft && <button type="button" className="mt-3 rounded-md bg-orange-600 px-3 py-2 text-white disabled:opacity-50"
+                      onClick={saveSnapshot} disabled={isSaving}>{isSaving ? "Saving?" : "Save trip snapshot"}</button>}
                 </div>
               )}
             </div>
@@ -1062,14 +1104,13 @@ export default function Dashboard({ onLogout }) {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {trips.map(trip => {
                 const routes = trip.agents?.map || [];
-                const { avgDistance, avgDuration } = computeAverages(routes);
                 return (
                   <div key={trip._id} onClick={() => navigate(`/my-trips/${trip._id}`)} className="group bg-gradient-to-br from-white to-orange-50/30 border-2 border-orange-100 rounded-2xl shadow-md cursor-pointer hover:shadow-2xl hover:border-orange-300 transition-all duration-300 flex flex-col justify-between overflow-hidden hover:-translate-y-1">
                     <div className="relative p-6">
                       <h3 className="text-xl font-bold text-gray-900 mb-2">{trip.destinationName}</h3>
                       <div className="flex items-center gap-2 text-sm text-gray-600 mb-2">
                         <Calendar className="w-4 h-4" />
-                        <span>{new Date(trip.createdAt).toLocaleDateString()}</span>
+                        <span>{trip.schemaVersion === 2 ? trip.startDate + " to " + trip.endDate + " · Snapshot" : new Date(trip.createdAt).toLocaleDateString()}</span>
                       </div>
                       {routes.map((route, i) => (
                         <div key={i} className="text-sm text-gray-500">

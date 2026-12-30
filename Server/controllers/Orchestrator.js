@@ -1,3 +1,4 @@
+import { createSavedPlanSnapshot, savedPlanBodyLimit } from "../domain/trip/savedPlan.js";
 import { toLegacyPlan } from "../domain/trip/legacyPlan.js";
 import { planTripContext } from "../services/planTrip.js";
 import { agentHttpStatus } from "../utils/providerHttp.js";
@@ -36,6 +37,18 @@ export async function orchestrateTrip(req, res) {
         ...(plan.budget && { budget: plan.budget }),
         ...(plan.itinerary && { itinerary: plan.itinerary }),
       });
+    }
+    if (req.query.snapshot === "1") {
+      try {
+        const snapshot = createSavedPlanSnapshot(context);
+        if (Buffer.byteLength(JSON.stringify(snapshot)) > savedPlanBodyLimit - 128) {
+          plan.snapshotUnavailable = "snapshot_size_limit";
+        } else {
+          plan.snapshot = snapshot;
+        }
+      } catch {
+        plan.snapshotUnavailable = "snapshot_validation_failed";
+      }
     }
     res.json(plan);
   } finally {

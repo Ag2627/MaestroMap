@@ -14,8 +14,16 @@ const itinerarySchema = new Schema({
   },
   itineraryData: {
     type: Schema.Types.Mixed,
-    required: true,
+    required() { return this.schemaVersion !== 2; },
   },
+  schemaVersion: Number,
+  snapshot: Schema.Types.Mixed,
+  snapshotProvenance: String,
+  saveDigest: { type: String, select: false },
+  originName: String,
+  startDate: String,
+  endDate: String,
+  updatedAt: Date,
   createdAt: {
     type: Date,
     default: Date.now,
