@@ -227,6 +227,23 @@ test("MCP rejects forged provider claims and accepts only caller-supplied price 
   assert.equal(line(checked.data.details.candidates[0], "intercity_transport").priceType, "user_provided");
 });
 
+test("MCP returns partial costs with an unknown transport mode and journey direction", async (t) => {
+  const [transportLink, incoming] = InMemoryTransport.createLinkedPair();
+  const server = serveStdio(() => createTravelServer(), { transport: incoming });
+  t.after(() => server.close());
+  const client = await connectTravelClient({ transport: transportLink });
+  t.after(() => client.close());
+  await client.listTools();
+  const { result: budget } = await client.callTool("optimise_budget", trip({ expenses: [expense("food", 80000)] }));
+  assert.equal(budget.status, "partial");
+  const [candidate] = budget.data.details.candidates;
+  assert.equal(candidate.transportMode, null);
+  assert.equal(candidate.direction, null);
+  assert.equal(candidate.knownSubtotalMinor, 80000);
+  assert.equal(candidate.totalMinor, null);
+  assert.equal(candidate.feasibility, "unknown");
+});
+
 function plannerFixture(t) {
   setEnv(t, {
     JWT_SECRET: signingFixture, OPENWEATHER_API_KEY: "weather-fixture-only", GOOGLE_MAPS_API_KEY: "maps-fixture-only",

@@ -4,21 +4,20 @@ import { useState, useRef } from "react";
 import {
   GoogleMap,
   Polyline,
-  useJsApiLoader,
-  Autocomplete,
   Marker,
   InfoWindow,
 } from "@react-google-maps/api";
 import polyline from "@mapbox/polyline";
 
-const libraries = ["places"];
+import OptionalMaps, { OptionalAutocomplete } from "./OptionalMaps";
 const containerStyle = { width: "100%", height: "100%" };
 const center = { lat: 20.5937, lng: 78.9629 }; // India Center
 
-export default function RoutePlanner() {
+function RoutePlannerContent({ isLoaded }) {
   const [mode, setMode] = useState("PERSONAL");
   const [subMode, setSubMode] = useState("4W");
   const [routes, setRoutes] = useState([]);
+  const [attribution, setAttribution] = useState(null);
   const [mapKey, setMapKey] = useState(0);
   const [originLatLng, setOriginLatLng] = useState(null);
   const [destinationLatLng, setDestinationLatLng] = useState(null);
@@ -32,14 +31,10 @@ export default function RoutePlanner() {
   const destRef = useRef(null);
   const mapRef = useRef(null);
 
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries,
-  });
   
   // Helper function to format duration from seconds to a readable string
   const formatDuration = (durationString) => {
-    const seconds = parseInt(durationString.slice(0, -1)); // Remove 's' and parse
+    const seconds = Number.parseInt(durationString ?? "", 10); // Remove 's' and parse
     if (isNaN(seconds)) return "N/A";
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
@@ -93,30 +88,33 @@ export default function RoutePlanner() {
   const fetchRoutes = async (origin, destination) => {
     setIsLoadingRoutes(true);
     setRoutes([]);
+    setAttribution(null);
     try {
       const res = await apiFetch(`/trip/find`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),
+        body: JSON.stringify({ origin, destination, travelMode: mode === "TRANSIT" ? "TRANSIT" : subMode === "BIKE" ? "TWO_WHEELER" : "DRIVE" }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? "Routes are unavailable.");
+      setAttribution(data.attribution ?? null);
 
       if (data.routes?.length > 0) {
-        const decodedRoutes = data.routes.filter(r => r.polyline?.encodedPolyline).slice(0, 3).map((r, idx) => ({
+        const decodedRoutes = data.routes.slice(0, 3).map((r, idx) => ({
           id: idx,
-          path: polyline.decode(r.polyline.encodedPolyline).map(([lat, lng]) => ({ lat, lng })),
+          path: r.polyline?.encodedPolyline ? polyline.decode(r.polyline.encodedPolyline).map(([lat, lng]) => ({ lat, lng })) : [],
           distance: r.distanceMeters,
           duration: r.duration,
         }));
         setRoutes(decodedRoutes);
         if (!decodedRoutes.length) return;
         
-        const firstRoute = decodedRoutes[0];
-        setOriginLatLng(firstRoute.path[0]);
-        setDestinationLatLng(firstRoute.path[firstRoute.path.length - 1]);
+        const path = decodedRoutes.find((route) => route.path.length)?.path ?? [];
+        setOriginLatLng(path[0] ?? null);
+        setDestinationLatLng(path.at(-1) ?? null);
         
         setTimeout(() => {
-          if (mapRef.current) {
+          if (mapRef.current && path.length) {
             const bounds = new window.google.maps.LatLngBounds();
             decodedRoutes.forEach(route => route.path.forEach(p => bounds.extend(p)));
             mapRef.current.fitBounds(bounds);
@@ -140,7 +138,6 @@ export default function RoutePlanner() {
 
   const inputStyle = "w-full p-3 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-400 hover:border-orange-400 transition-colors duration-200";
 
-  if (!isLoaded) return <div className="flex justify-center items-center h-screen font-bold text-orange-600">Loading Maps...</div>;
 
   return (
     <div className="flex h-screen bg-orange-50 p-4 gap-4">
@@ -156,11 +153,11 @@ export default function RoutePlanner() {
         <div className="space-y-4 flex-grow">
             <div className="space-y-2">
                 <label className="font-medium text-gray-700">📍 Origin</label>
-                <Autocomplete><input type="text" placeholder="Enter Origin" ref={originRef} className={inputStyle} /></Autocomplete>
+                <OptionalAutocomplete ready={isLoaded}><input type="text" placeholder="Enter Origin" ref={originRef} className={inputStyle} /></OptionalAutocomplete>
             </div>
             <div className="space-y-2">
                 <label className="font-medium text-gray-700">🏁 Destination</label>
-                <Autocomplete><input type="text" placeholder="Enter Destination" ref={destRef} className={inputStyle} /></Autocomplete>
+                <OptionalAutocomplete ready={isLoaded}><input type="text" placeholder="Enter Destination" ref={destRef} className={inputStyle} /></OptionalAutocomplete>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -201,8 +198,9 @@ export default function RoutePlanner() {
         </div>
         
         <div className="mt-4 flex flex-col gap-3">
+          {attribution && <p className="text-sm text-gray-600">{attribution}</p>}
           {routes.map((r, idx) => {
-            const { minCost, maxCost } = calculateCost(r.distance, mode, subMode);
+            const cost = !attribution && mode !== "TRANSIT" && Number.isFinite(r.distance) ? calculateCost(r.distance, mode, subMode) : null;
             return (
               <div
                 key={idx}
@@ -213,9 +211,10 @@ export default function RoutePlanner() {
               >
                 <p className="font-bold text-md mb-1">{getModeIcon(subMode)} Route {idx + 1}</p>
                 <div className="text-sm text-gray-600 space-y-1">
-                    <p><b>Distance:</b> {(r.distance / 1000).toFixed(1)} km</p>
+                    <p><b>Distance:</b> {Number.isFinite(r.distance) ? (r.distance / 1000).toFixed(1) + " km" : "Unavailable"}</p>
                     <p><b>Duration:</b> {formatDuration(r.duration)}</p>
-                    <p className="font-semibold text-green-700 pt-1">Est. Cost: ₹{minCost} - ₹{maxCost}</p>
+                    {cost ? <p className="font-semibold text-green-700 pt-1">Road-based estimate INR {cost.minCost} to {cost.maxCost}</p>
+                      : <p>Fare unavailable. Add cost evidence in the trip planner for a budget estimate.</p>}
                 </div>
               </div>
             );
@@ -224,8 +223,8 @@ export default function RoutePlanner() {
       </div>
 
       {/* Map */}
-      <div className="w-full md:w-2/3 lg:w-3/4 h-full rounded-2xl overflow-hidden shadow-lg">
-        <GoogleMap
+      <div className="hidden md:block w-full md:w-2/3 lg:w-3/4 h-full rounded-2xl overflow-hidden shadow-lg">
+        {isLoaded ? <GoogleMap
           key={mapKey}
           mapContainerStyle={containerStyle}
           center={originLatLng || center}
@@ -258,8 +257,11 @@ export default function RoutePlanner() {
               </div>
             </InfoWindow>
           )}
-        </GoogleMap>
+        </GoogleMap> : <p className="p-6 text-gray-600">Map preview unavailable. Route distance and duration appear in the route list.</p>}
       </div>
     </div>
   );
+}
+export default function RoutePlanner() {
+  return <OptionalMaps>{(isLoaded) => <RoutePlannerContent isLoaded={isLoaded} />}</OptionalMaps>;
 }

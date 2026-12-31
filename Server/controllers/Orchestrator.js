@@ -1,4 +1,5 @@
 import { createSavedPlanSnapshot, savedPlanBodyLimit } from "../domain/trip/savedPlan.js";
+import { createPlannerView, plannerTravelEvidence } from "../domain/trip/plannerView.js";
 import { toLegacyPlan } from "../domain/trip/legacyPlan.js";
 import { planTripContext } from "../services/planTrip.js";
 import { agentHttpStatus } from "../utils/providerHttp.js";
@@ -31,9 +32,13 @@ export async function orchestrateTrip(req, res) {
     if (execution.protocolVersion) res.set(tripExecutionHeaders.protocol, execution.protocolVersion);
 
     const plan = toLegacyPlan(context);
+    const view = req.query.view === "planner" ? createPlannerView(context) : null;
     if (!plan.success) {
-      return sendError(res, agentHttpStatus(plan.code), plan.code, "Trip planning providers are unavailable.", {
+      const message = plan.code === "provider_quota_exhausted" ? "A travel provider reached its shared request limit."
+        : "Trip planning providers are unavailable.";
+      return sendError(res, agentHttpStatus(plan.code), plan.code, message, {
         agentStatuses: plan.agentStatuses,
+        ...(view && { planner: view }),
         ...(plan.budget && { budget: plan.budget }),
         ...(plan.itinerary && { itinerary: plan.itinerary }),
       });
@@ -49,6 +54,13 @@ export async function orchestrateTrip(req, res) {
       } catch {
         plan.snapshotUnavailable = "snapshot_validation_failed";
       }
+    }
+    if (view) {
+      if (!plan.snapshot || [plan.snapshot.results.events, plan.snapshot.results.maps]
+        .some((result) => result?.reason?.code === "listing_retention")) {
+        view.travelEvidence = plannerTravelEvidence(context.results);
+      }
+      plan.planner = view;
     }
     res.json(plan);
   } finally {

@@ -12,7 +12,7 @@ export async function getFlightCost(origin, destination, currency = "INR") {
   if (!available.length) return { price: null, info: "No flights found" };
   const cheapest = available.reduce((a, b) => a.price <= b.price ? a : b);
   return {
-    price: cheapest.price, origin, destination,
+    price: cheapest.price, origin, destination, priceKind: "cached_search", verifiedLiveQuote: false,
     airline: cheapest.airline || "Unknown", departureDate: cheapest.departure_at || "Unknown",
   };
 }

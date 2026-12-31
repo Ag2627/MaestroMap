@@ -2,10 +2,10 @@ import Joi from "joi";
 import { getEvents } from "../agents/Events.js";
 import { getMaps } from "../agents/MapAgent.js";
 import { getWeather } from "../agents/Weather.js";
-import { readTripPlannerExecution } from "../config/env.js";
+import { readEnv, readTripPlannerExecution } from "../config/env.js";
 import { intSetting } from "../config/protection.js";
 import { comparisonRequestSchema, comparisonTrip, sameDestination } from "../domain/trip/comparison.js";
-import { mapsModes } from "../domain/trip/primitives.js";
+import { readProviders, routingModes } from "../config/providers.js";
 import { ApiError } from "../utils/apiError.js";
 import { providerDeadline } from "../utils/providerHttp.js";
 import { compareEvidence } from "./comparisonEvidence.js";
@@ -62,7 +62,10 @@ export async function compareTrip(input, {
   const signal = callerSignal ? AbortSignal.any([deadline, callerSignal]) : deadline;
   const gate = providerGate();
   const cached = new Map();
-  const useRouting = request.transportModes.some((mode) => mapsModes.includes(mode));
+  const { routing } = readProviders();
+  const availableModes = routingModes(routing);
+  const useRouting = (routing !== "openrouteservice" || readEnv("ORS_API_KEY")) &&
+    request.transportModes.some((mode) => availableModes.includes(mode));
   function lookup(location) {
     const key = JSON.stringify([location.name.toLowerCase(), location.coordinates?.latitude, location.coordinates?.longitude]);
     if (!cached.has(key)) {
@@ -88,7 +91,7 @@ export async function compareTrip(input, {
     const routingDestination = resolved.status === "resolved"
       ? { name: side.location.name, coordinates: resolved.location.coordinates } : undefined;
     return plan(comparisonTrip(request, side, origin), {
-      ownerId, signal, routingDestination, resolve: async () => resolved,
+      ownerId, signal, routingDestination, originResolution: originLookup, resolve: async () => resolved,
       weather: guarded(weather), maps: guarded(maps), events: guarded(events),
     });
   }));

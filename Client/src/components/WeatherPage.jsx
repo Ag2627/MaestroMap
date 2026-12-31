@@ -35,6 +35,7 @@ const LoadingSpinner = () => (
 export function WeatherPage() {
   // State management for weather data, user input, loading, and errors
   const [weatherData, setWeatherData] = useState(null);
+  const [weatherNotes, setWeatherNotes] = useState([]);
   const [tripDetails, setTripDetails] = useState({
     destination: "",
     startDate: null,
@@ -49,7 +50,6 @@ export function WeatherPage() {
   const autocompleteRef = useRef(null);
 
   // Get the Google API key from environment variables
-  const GOOGLE_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
   // Function to initialize the Google Places Autocomplete instance
   // Wrapped in useCallback to prevent it from being recreated on every render
@@ -86,6 +86,8 @@ export function WeatherPage() {
 
   // This useEffect hook safely loads the Google Maps script
   useEffect(() => {
+    const GOOGLE_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+    if (!GOOGLE_API_KEY || /^<.*>$/.test(GOOGLE_API_KEY)) return;
     // Check if the script has already been added to the page
     if (!document.querySelector('script[src*="maps.googleapis.com"]')) {
       // Define a global callback function that Google's script will call once it's loaded
@@ -120,6 +122,7 @@ export function WeatherPage() {
     }
     // Reset state and start loading
     setWeatherData(null);
+    setWeatherNotes([]);
     setCurrentWeather(null);
     setError(null);
     setIsLoading(true);
@@ -127,9 +130,10 @@ export function WeatherPage() {
       const response = await apiPost("/trip/weather", data);
 
       if (response.success && response.tripPlan?.weather?.status === "success") {
-        const weatherInfo = response.tripPlan.weather.data;
+        const { data: weatherInfo, message, warnings } = response.tripPlan.weather;
+        setWeatherNotes(warnings ?? []);
         if (!weatherInfo.forecast.length) {
-          setError("No weather data available for those dates.");
+          setError(message ?? "No weather data available for those dates.");
           return;
         }
         const transformedForecast = weatherInfo.forecast.map((day) => ({
@@ -291,6 +295,9 @@ export function WeatherPage() {
         )}
 
         {/* Forecast */}
+        {weatherNotes.length > 0 && <ul className="mx-auto max-w-4xl px-4 text-sm text-gray-600">
+          {weatherNotes.map((note) => <li key={note}>{note}</li>)}
+        </ul>}
         {weatherData && tripDetails && !isLoading && (
           <Card className="shadow-xl bg-white/90 backdrop-blur-md border border-orange-200">
             <CardHeader>

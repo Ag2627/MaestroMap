@@ -1,7 +1,7 @@
 import { ConfigurationError, requireEnv } from "../config/env.js";
 import crypto from "node:crypto";
 import nodemailer from "nodemailer";
-import { providerDeadline } from "./providerHttp.js";
+import { providerDeadline, runUpstream } from "./providerHttp.js";
 
 // 🔹 Generate Verification Token
 export const generateVerificationToken = () => {
@@ -56,9 +56,9 @@ export const sendVerificationEmail = async (to, fullname, token, { EMAIL_USER, E
     </div>
   `;
 
-  await transporter.sendMail({
+  await runUpstream("email", () => transporter.sendMail({
     to,
     subject: "Verify your Email ✨",
     html: htmlContent
-  });
+  }));
 };

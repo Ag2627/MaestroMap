@@ -50,6 +50,46 @@ function withoutGeometry({ geometry, segments, ...route }) {
   return { ...route, ...(segments && { segments: segments.map(({ geometry, ...leg }) => leg) }) };
 }
 
+const restrictedListings = /^(ticketmaster|google places|open ?trip ?map)$/i;
+const restricted = (row) => restrictedListings.test(row?.source?.provider ?? "") || restrictedListings.test(row?.attribution ?? "");
+const restrictedPlaceSource = ({ provider, dataset } = {}) => provider === "Google Maps" && dataset === "nearby_search";
+export const restrictedActivity = (activity) => restricted(activity) || restrictedPlaceSource(activity?.source);
+const retentionReason = { code: "listing_retention", message: "Some provider listings are available in the live plan only." };
+
+export function retainSnapshotEvidence(snapshot) {
+  const { events, itinerary, maps } = snapshot.results;
+  const alternatives = maps?.data?.alternatives;
+  const retainedRoutes = alternatives?.filter(({ source }) => source.provider !== "Google Maps");
+  const removeRoutes = retainedRoutes && retainedRoutes.length !== alternatives.length;
+  const retainedEvents = events?.data?.events.filter((event) => !restricted(event));
+  const removeEvents = retainedEvents && retainedEvents.length !== events.data.events.length;
+  const removeActivities = itinerary?.data?.days.some(({ activities }) => activities.some(restrictedActivity));
+  const removeUnscheduledRefs = itinerary?.data?.details && itinerary.sources.some((source) => restricted({ source }) || restrictedPlaceSource(source));
+  if (!removeRoutes && !removeEvents && !removeActivities && !removeUnscheduledRefs) return snapshot;
+
+  const results = { ...snapshot.results };
+  if (removeRoutes) {
+    const { data, ...metadata } = maps;
+    results.maps = retainedRoutes.length
+      ? { ...metadata, status: "partial", reason: retentionReason, data: { alternatives: retainedRoutes } }
+      : { ...metadata, status: "skipped", reason: retentionReason };
+  }
+  if (removeEvents) {
+    const { data, ...metadata } = events;
+    results.events = retainedEvents.length
+      ? { ...metadata, status: "partial", reason: retentionReason, data: { events: retainedEvents } }
+      : { ...metadata, status: "skipped", reason: retentionReason };
+  }
+  if (removeActivities || removeUnscheduledRefs) {
+    const { days, details } = itinerary.data;
+    results.itinerary = { ...itinerary, status: "partial", reason: retentionReason, data: {
+      days: days.map(({ activities, ...day }) => ({ ...day, activities: activities.filter((activity) => !restrictedActivity(activity)) })),
+      details: { ...details, unscheduled: [], decisions: [] },
+    } };
+  }
+  return Joi.attempt({ ...snapshot, results }, snapshotSchema, { convert: false });
+}
+
 export function createSavedPlanSnapshot(context) {
   const { budgetOptions, itineraryOptions, ...request } = context.request;
   const results = Object.fromEntries(Object.entries(context.results).filter(([, result]) => result)
@@ -62,9 +102,9 @@ export function createSavedPlanSnapshot(context) {
       }];
       return [agent, result];
     }));
-  return Joi.attempt({
+  return retainSnapshotEvidence(Joi.attempt({
     schemaVersion: savedPlanVersion, runId: context.runId, plannedAt: context.completedAt,
     request, locations: context.locations, results,
     assumptions: context.assumptions, warnings: context.warnings, limitations: context.limitations,
-  }, snapshotSchema, { convert: false });
+  }, snapshotSchema, { convert: false }));
 }

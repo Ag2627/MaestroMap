@@ -1,3 +1,4 @@
+import { createUpstreamAdmission } from "../services/upstreamAdmission.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomInt, randomUUID } from "node:crypto";
@@ -273,6 +274,21 @@ test("isolated local MongoDB arbitrates concurrent saves and uses the deployment
     clearTimeout(timer);
   }
   await mongoose.connect("mongodb://127.0.0.1:" + port + "/phase09_fixture", { serverSelectionTimeoutMS: 7000 });
+  const quotaA = createUpstreamAdmission();
+  const quotaB = createUpstreamAdmission({ collection: mongoose.connection.db.collection("ratebuckets") });
+  const [first, second] = await Promise.allSettled([quotaA("openrouteservice", [4, 2, 1]), quotaB("openrouteservice", [4, 2, 1])]);
+  const admitted = [first, second].find(({ status }) => status === "fulfilled");
+  const rejected = [first, second].find(({ status }) => status === "rejected");
+  assert.equal(rejected?.reason.code, "provider_quota_exhausted");
+  await admitted.value();
+  const release = await quotaB("openrouteservice", [4, 2, 1]);
+  await release();
+  await assert.rejects(quotaA("openrouteservice", [4, 2, 1]), { code: "provider_quota_exhausted" });
+  await mongoose.connection.db.collection("ratebuckets").updateOne({ _id: "upstream:openrouteservice" },
+    { $set: { day: new Date(0), minute: new Date(0) } });
+  const afterReset = await quotaA("openrouteservice", [1, 2, 1]);
+  await afterReset();
+  await assert.rejects(quotaB("openrouteservice", [1, 2, 1]), { code: "provider_quota_exhausted" });
   const app = await listen(t, createApp());
   const payload = { idempotencyKey: randomUUID(), snapshot: createSavedPlanSnapshot(await planningContext()) };
   const attempts = await Promise.all([1, 2].map(() => post(app, "/itinerary/save-plan", payload, bearer())));

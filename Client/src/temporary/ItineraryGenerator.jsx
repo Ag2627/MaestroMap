@@ -1,7 +1,8 @@
 import { apiFetch, apiPost, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
-import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
-import { useAuth } from "../context/AuthContext";
+import { Autocomplete } from "@react-google-maps/api";
+import OptionalMaps from "../components/OptionalMaps";
+import { useAuth } from "../context/useAuth";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FaMapMarkerAlt, FaCalendarAlt, FaBookOpen, FaPlaneDeparture, FaCar } from "react-icons/fa"
@@ -15,9 +16,8 @@ const HOTELS_TYPES = ["hotel", "motel", "lodging"];
 const FOOD_TYPES = ["restaurant", "cafe", "bakery", "bar"];
 const UNWANTED_PLACE_TYPES = new Set(["school", "college", "university", "bank", "atm", "finance", "post_office"]);
 const UNWANTED_PLACE_KEYWORDS = ["school", "bank", "atm", "college", "university", "post office"];
-const libraries = ["places"];
 
-export default function ItineraryGenerator() {
+function ItineraryGeneratorContent({ isLoaded }) {
   // --- UNIFIED STATE from both components ---
   const [days, setDays] = useState(3);
   const [importType, setImportType] = useState('intermediate');
@@ -29,15 +29,12 @@ export default function ItineraryGenerator() {
   const [isSaving, setIsSaving] = useState(false);
   const [savedId, setSavedId] = useState(null);
   const [plannedDestination, setPlannedDestination] = useState("");
+  const [typedDestination, setTypedDestination] = useState("");
+  const [attribution, setAttribution] = useState(null);
   const saving = useRef(false);
 
   const destAutoRef = useRef(null);
   const { user } = useAuth();
-
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries,
-  });
 
   // --- HELPER FUNCTION to fetch nearby places with updated filtering ---
   const fetchPlaces = async (place, types, limit) => {
@@ -87,24 +84,25 @@ export default function ItineraryGenerator() {
 
   // --- MAIN HANDLER to generate everything ---
   const handlePlanTrip = async () => {
-    const place = destAutoRef.current?.getPlace();
-    if (!place?.geometry) {
-      toast.error("Please select a valid destination from the suggestions.");
+    const place = isLoaded && destAutoRef.current?.getPlace();
+    const name = place?.geometry ? place.name : typedDestination.trim();
+    if (!name) {
+      toast.error("Enter a destination or select a location from the suggestions.");
       return;
     }
 
     setIsLoading(true);
     setItinerary(null);
     setSavedId(null);
-    setPlannedDestination(place.name);
+    setPlannedDestination(name);
+    setAttribution(null);
     setTopPlaces([]);
     setTopHotels([]);
     setTopFood([]);
 
     const destination = {
-      name: place.name,
-      lat: place.geometry.location.lat(),
-      lng: place.geometry.location.lng(),
+      name,
+      ...(place?.geometry && { lat: place.geometry.location.lat(), lng: place.geometry.location.lng() }),
     };
 
     // Use a toast promise for the entire planning process
@@ -115,8 +113,10 @@ export default function ItineraryGenerator() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ destination, days, importType }),
-      }).then(res => {
-        return res.json();
+      }).then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data.itinerary)) throw new Error(data.message ?? "Itinerary generation is unavailable.");
+        return data;
       }),
       fetchPlaces(place, PLACES_TYPES, 50),
       fetchPlaces(place, HOTELS_TYPES, 50),
@@ -130,6 +130,7 @@ export default function ItineraryGenerator() {
       loading: 'Planning your adventure...',
       success: ([itineraryData, places, hotels, food]) => {
         setItinerary(itineraryData.itinerary);
+        setAttribution(itineraryData.attribution ?? null);
         setTopPlaces(places.slice(0, 15));
         setTopHotels(hotels.slice(0, 15));
         setTopFood(food.slice(0, 15));
@@ -193,7 +194,6 @@ export default function ItineraryGenerator() {
     </div>
   );
 
-  if (!isLoaded) return <div className="text-center p-10">Loading Google Maps...</div>;
 
   // --- RENDER LOGIC ---
 
@@ -222,7 +222,7 @@ export default function ItineraryGenerator() {
           {/* Header Section */}
           <div className="text-center space-y-2 mb-8">
             <h1 className="text-4xl font-bold bg-gradient-to-r from-orange-500 to-orange-700 bg-clip-text text-transparent">
-              AI-Powered Trip Planner
+              Standalone Itinerary Planner
             </h1>
             <p className="text-gray-700 text-lg">
               Craft your perfect journey in seconds.
@@ -237,13 +237,16 @@ export default function ItineraryGenerator() {
                 <FaMapMarkerAlt className="text-orange-500" />
                 Destination
               </label>
-              <Autocomplete onLoad={(auto) => (destAutoRef.current = auto)}>
+              {isLoaded ? <Autocomplete onLoad={(auto) => (destAutoRef.current = auto)}>
                 <input
                   type="text"
                   placeholder="Enter a city, e.g., Rome, Italy"
                   className="w-full p-3 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition"
                 />
-              </Autocomplete>
+              </Autocomplete> : <input aria-label="Destination" value={typedDestination}
+                onChange={(event) => setTypedDestination(event.target.value)} placeholder="City, region, country"
+                className="w-full p-3 border border-orange-300 rounded-lg" />}
+              {!isLoaded && <p className="text-sm text-gray-600">Typed destinations need the configured OpenTripMap itinerary provider.</p>}
             </div>
 
             {/* Number of Days Input */}
@@ -308,6 +311,7 @@ export default function ItineraryGenerator() {
           <div className="space-y-8">
             {/* --- ITINERARY & ACTIONS --- */}
             <div>
+              {attribution && <p className="text-sm text-gray-600">{attribution} Provider visits are available in this plan only.</p>}
               <ItineraryDisplay
                 itinerary={itinerary}
                 destinationName={plannedDestination}
@@ -356,4 +360,8 @@ export default function ItineraryGenerator() {
       </div>
     </div>
   );
+}
+
+export default function ItineraryGenerator() {
+  return <OptionalMaps>{(isLoaded) => <ItineraryGeneratorContent isLoaded={isLoaded} />}</OptionalMaps>;
 }

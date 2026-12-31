@@ -1,27 +1,28 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from 'react-hot-toast';
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/useAuth";
 import LandingPage from './components/LandingPage';
-//import HotelPage from "./components/HotelsPage";  
-import { HotelsFormPage } from './components/HotelsPage.jsx';
 import Signup from './components/Signup';
 import Signin from './components/Signin';
 import VerifyEmail from './components/verifyEmail';
-import RoutePlanner from './components/RoutePlanner';
-import Dashboard from './components/Dashboard';
-import OpenTripPlaces from "./components/OpenTripPlaces";
-import GooglePlaces from "./components/GooglePlaces";
-import Hotels from "./components/Hotels";
-import  { WeatherPage } from "./components/WeatherPage";
-import EventPage from "./components/EventPage";
-import TripDashboard from "./components/TripDashBoard";
-import PlacesHotelFood from "./temporary/PlacesHotelFood";
-import ItineraryGenerator from "./temporary/ItineraryGenerator";
-import MyTrips from "./temporary/MyTrips";
-import TripDetails from "./temporary/TripDetails";
 import AppLayout from './pages/AppLayout';
-import CostEstimator from './components/CostEstimator';
-import Comparison from './temporary/TripComparision';
+
+const Dashboard = lazy(() => import("./components/Dashboard"));
+const HotelsFormPage = lazy(() => import("./components/HotelsPage.jsx").then((module) => ({ default: module.HotelsFormPage })));
+const OpenTripPlaces = lazy(() => import("./components/OpenTripPlaces"));
+const GooglePlaces = lazy(() => import("./components/GooglePlaces"));
+const WeatherPage = lazy(() => import("./components/WeatherPage").then((module) => ({ default: module.WeatherPage })));
+const EventPage = lazy(() => import("./components/EventPage"));
+const TripDashboard = lazy(() => import("./components/TripDashBoard"));
+const PlacesHotelFood = lazy(() => import("./temporary/PlacesHotelFood"));
+const ItineraryGenerator = lazy(() => import("./temporary/ItineraryGenerator"));
+const MyTrips = lazy(() => import("./temporary/MyTrips"));
+const TripDetails = lazy(() => import("./temporary/TripDetails"));
+const CostEstimator = lazy(() => import("./components/CostEstimator"));
+const Comparison = lazy(() => import("./temporary/TripComparision"));
+const RoutePlanner = lazy(() => import("./components/RoutePlanner"));
+
 function AppRoutes() {
   const { user, logout } = useAuth();
 
@@ -66,7 +67,9 @@ function App() {
         position="top-center" 
         reverseOrder={false}
       />
-      <AppRoutes />
+      <Suspense fallback={<p role="status" className="p-6 text-sm text-gray-700">Loading page...</p>}>
+        <AppRoutes />
+      </Suspense>
     </>
   );
 }

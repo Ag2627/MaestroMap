@@ -19,8 +19,10 @@ const ActivityItem = ({ name, description }) => (
   </div>
 );
 
+const visits = (preferred, original) => Array.isArray(preferred) ? preferred : Array.isArray(original) ? original : [];
+
 export default function ItineraryDisplay({ itinerary, destinationName }) {
-  if (!itinerary || !itinerary.length) {
+  if (!Array.isArray(itinerary) || !itinerary.length) {
     return <p>No itinerary data to display.</p>;
   }
 
@@ -39,11 +41,11 @@ export default function ItineraryDisplay({ itinerary, destinationName }) {
         <div key={index} className="mb-10 bg-gray-50 p-6 rounded-lg shadow-inner">
           {/* DAY HEADER */}
           <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-6 gap-4">
-            <h3 className="text-3xl font-bold text-blue-700">Day {day.day_number}</h3>
+            <h3 className="text-3xl font-bold text-blue-700">Day {day.day_number ?? index + 1}</h3>
             <div className="flex flex-col sm:flex-row gap-2 text-gray-700 font-semibold text-right">
               <div className="flex items-center justify-end gap-2 p-2 bg-blue-100 rounded-md">
                 <FaBed className="text-blue-600" />
-                <span>Stay at: {day.stay_at}</span>
+                <span>Stay at: {day.stay_at ?? "Unavailable"}</span>
               </div>
               {/* Renders the new transport_tip from your prompts */}
               {day.transport_tip && (
@@ -63,21 +65,13 @@ export default function ItineraryDisplay({ itinerary, destinationName }) {
               {/* MORNING SECTION - Handles all itinerary types */}
               <div>
                 <SectionHeader icon={<FaSun size={24} />} title="Morning Plan" />
-                {day.morning_experience ? (
-                  day.morning_experience.map((visit, vIndex) => <ActivityItem key={vIndex} {...visit} />)
-                ) : (
-                  day.morning_visits.map((visit, vIndex) => <ActivityItem key={vIndex} {...visit} />)
-                )}
+                {visits(day.morning_experience, day.morning_visits).map((visit, vIndex) => <ActivityItem key={vIndex} {...visit} />)}
               </div>
               
               {/* AFTERNOON SECTION - Handles all itinerary types */}
               <div>
                 <SectionHeader icon={<FaCloudSun size={24} />} title="Afternoon Plan" />
-                {day.afternoon_indulgence ? (
-                   day.afternoon_indulgence.map((visit, vIndex) => <ActivityItem key={vIndex} {...visit} />)
-                ) : (
-                   day.afternoon_visits.map((visit, vIndex) => <ActivityItem key={vIndex} {...visit} />)
-                )}
+                {visits(day.afternoon_indulgence, day.afternoon_visits).map((visit, vIndex) => <ActivityItem key={vIndex} {...visit} />)}
               </div>
             </div>
 
@@ -86,9 +80,9 @@ export default function ItineraryDisplay({ itinerary, destinationName }) {
               <div>
                 <SectionHeader icon={<FaUtensils size={24} />} title="Meal Suggestions" />
                 <ul className="space-y-3 text-gray-700 pl-4">
-                  <li><span className="font-semibold">Breakfast:</span> {day.meals.breakfast.name}</li>
-                  <li><span className="font-semibold">Lunch:</span> {day.meals.lunch.name}</li>
-                  <li><span className="font-semibold">Dinner:</span> {day.meals.dinner.name}</li>
+                  <li><span className="font-semibold">Breakfast:</span> {day.meals?.breakfast?.name ?? "Unavailable"}</li>
+                  <li><span className="font-semibold">Lunch:</span> {day.meals?.lunch?.name ?? "Unavailable"}</li>
+                  <li><span className="font-semibold">Dinner:</span> {day.meals?.dinner?.name ?? "Unavailable"}</li>
                 </ul>
               </div>
 

@@ -177,3 +177,13 @@ test("authorisation expiry and permission errors halt writes without exposing up
   const quota = calendarClient(token, async () => response(403, { error: { errors: [{ reason: "rateLimitExceeded" }] } }));
   await assert.rejects(sync(quota), { code: "quota" });
 });
+
+test("restricted provider listings in older saved plans are visible but skipped in Calendar export", () => {
+  const result = calendarPreview(trip({ activities: [
+    activity("restricted", "09:00", "10:00", { source: { provider: "Ticketmaster" } }),
+    activity("caller", "11:00", "12:00", { source: { provider: "User" } }),
+  ] }));
+  assert.match(result.rows[0].skipped, /provider listing/i);
+  assert.equal(result.rows[0].resource, undefined);
+  assert.equal(result.rows[1].resource.status, "tentative");
+});

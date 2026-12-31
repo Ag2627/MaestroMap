@@ -334,7 +334,7 @@ import { API_BASE_URL } from "../lib/api";
 
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import bg from '../assets/background.png'; // Left side image
 
 const Signin = () => {
@@ -376,7 +376,7 @@ const Signin = () => {
       } else {
         setMessage(`Error: ${data.message}`);
       }
-    } catch (error) {
+    } catch {
       setMessage('An unexpected error occurred. Please try again.');
     }
   };

@@ -6,7 +6,7 @@ import { getEvents, ticketmasterKey } from "../agents/Events.js";
 import { getMaps } from "../agents/MapAgent.js";
 import { readEnv, readTripPlannerExecution } from "../config/env.js";
 import { createTripContext, incorporateAgentResult } from "../domain/trip/context.js";
-import { mapsModes } from "../domain/trip/primitives.js";
+import { readProviders, routingModes } from "../config/providers.js";
 import { skippedMaps } from "../domain/trip/providerResults.js";
 import { validateAgentResult } from "../domain/trip/results.js";
 import { agentFailure, providerDeadline } from "../utils/providerHttp.js";
@@ -20,6 +20,8 @@ const errorMessages = {
   mcp_tool_failed: "The private MCP tool could not complete the request.",
   invalid_service_result: "The travel service returned an unusable result.",
   provider_failure: "Travel provider unavailable.",
+  provider_quota_exhausted: "The provider is temporarily at its shared request limit.",
+  provider_quota_unavailable: "Provider usage protection is temporarily unavailable.",
   provider_timeout: "Travel provider timed out.",
   tool_limit: "The planning run reached its tool limit.",
 };
@@ -27,7 +29,7 @@ const errorMessages = {
 const safeTraceCodes = new Set([
   ...Object.keys(errorMessages), "configuration_missing", "weather_access_denied", "weather_product_unsupported",
   "location_not_found", "location_ambiguous", "location_conflict", "incomplete_weather", "climate_estimate_only",
-  "no_weather_for_dates", "no_routes", "incomplete_routes", "transport_mode_unavailable", "origin_required",
+  "no_weather_for_dates", "outside_forecast_horizon", "location_invalid", "provider_disabled", "no_routes", "incomplete_routes", "transport_mode_unavailable", "origin_required",
   "no_events", "incomplete_events", "incomplete_budget", "incomplete_itinerary",
 ]);
 
@@ -61,14 +63,19 @@ const openPrivateMcp = async (options) => (await import("../mcp/planExecution.js
 export async function planTripContext(validatedInput, {
   resolve = resolveLocation, weather = getWeather, events = getEvents, maps = getMaps, budgetAgent = getBudget,
   itineraryAgent = getItinerary, discoverCandidates = discoverActivityCandidates,
-  signal: callerSignal, ownerId, routingDestination, openMcp = openPrivateMcp,
+  signal: callerSignal, ownerId, routingDestination, originResolution, openMcp = openPrivateMcp,
 } = {}) {
   const mode = readTripPlannerExecution();
   const context = createTripContext(validatedInput);
   const { destination, origin, startDate, endDate, transportModes, timeZone } = context.request;
-  const transportMode = transportModes.find((mode) => mapsModes.includes(mode));
+  const routingProvider = readProviders().routing;
+  const availableModes = routingModes(routingProvider);
+  const transportMode = transportModes.find((mode) => availableModes.includes(mode));
+  if (transportMode && transportMode !== transportModes[0]) {
+    context.limitations.push("The first transport preference is unavailable. Showing an explicitly requested alternative.");
+  }
   if (transportModes.length > 1) context.limitations.push("Routing queries at most one supported preferred mode in request order.");
-  if (origin && transportMode && !(routingDestination ?? destination).coordinates) {
+  if (routingProvider === "google" && origin && transportMode && !(routingDestination ?? destination).coordinates) {
     context.limitations.push("Maps resolves the supplied address independently. The route endpoint may differ from the shared weather and event location.");
   }
 
@@ -83,14 +90,16 @@ export async function planTripContext(validatedInput, {
   const input = { destination, startDate, endDate, timeZone };
   const specs = [
     { agent: "weather", tool: "get_weather", input, needsLocation: true },
-    { agent: "events", tool: "get_events", input, needsLocation: Boolean(ticketmasterKey()) },
+    { agent: "events", tool: "get_events", input, needsLocation: Boolean(ticketmasterKey()) || readProviders().zeroCost },
     { agent: "maps", tool: "get_routes", input: { origin, destination: routingDestination ?? destination, transportMode }, skip: !origin || !transportMode },
   ];
   let mapsForBudget;
   const budgetService = (args, options) => budgetAgent(args, { ...options, mapsResult: mapsForBudget });
   let itineraryEvidence;
   const itineraryService = (args, options) => itineraryAgent(args, { ...options, ...itineraryEvidence });
-  const services = { weather, events, maps, budget: budgetService, itinerary: itineraryService };
+  const routeService = (args, options) => maps(args, routingProvider === "openrouteservice"
+    ? { ...options, resolution, originResolution, resolve } : options);
+  const services = { weather, events, maps: routeService, budget: budgetService, itinerary: itineraryService };
   let resolution;
   let executor;
   let setupError;
@@ -102,7 +111,7 @@ export async function planTripContext(validatedInput, {
         services: {
           weather: (args, options) => weather(args, { ...options, resolution }),
           events: (args, options) => events(args, { ...options, resolution, originalCoordinates: destination.coordinates ?? null }),
-          maps, budget: budgetService, itinerary: itineraryService,
+          maps: routeService, budget: budgetService, itinerary: itineraryService,
         },
       });
     } catch (error) {

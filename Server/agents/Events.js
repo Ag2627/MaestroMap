@@ -1,3 +1,4 @@
+import { readProviders } from "../config/providers.js";
 import { ApiError } from "../utils/apiError.js";
 import { agentFailure, providerDeadline, providerHttp, upstreamFailure, upstreamTimeout } from "../utils/providerHttp.js";
 import { readEnv } from "../config/env.js";
@@ -145,14 +146,16 @@ export async function getEvents(input, {
   }
   if (!findLocal) metadata.localUnavailable = "The local event inventory is disabled for this connection.";
 
-  if (key) {
+  if (key || resolution || readProviders().zeroCost) {
     try {
       const lookup = await (resolution ?? resolve(destination, { signal: geocodingSignal(signal), http }));
       metadata.sources.push(...lookup.sources);
       metadata.warnings = lookup.warnings;
       if (lookup.status === "ambiguous") return failure(new ApiError(502, lookup.reason.code, lookup.reason.message));
-      if (lookup.status === "resolved") {
-        location = lookup.location;
+      if (lookup.status === "resolved") location = lookup.location;
+      if (!key) {
+        metadata.ticketmasterUnavailable = "Ticketmaster is not configured. Only the local inventory was searched.";
+      } else if (location) {
         metadata.location = {
           name: location.name, country: location.countryCode, coordinates: location.coordinates, source: location.source,
         };
@@ -163,8 +166,12 @@ export async function getEvents(input, {
         metadata.ticketmasterUnavailable = `Ticketmaster location lookup unavailable. ${lookup.reason.message}`;
       }
     } catch (error) {
-      ticketmasterFailure = error;
-      metadata.ticketmasterFailure = agentFailure("EventAgent", error);
+      if (key) {
+        ticketmasterFailure = error;
+        metadata.ticketmasterFailure = agentFailure("EventAgent", error);
+      } else {
+        metadata.ticketmasterUnavailable = "Ticketmaster is not configured. The local city search has limited location evidence.";
+      }
     }
   } else {
     metadata.ticketmasterUnavailable = "Ticketmaster is not configured. Only the local inventory was searched.";
@@ -172,6 +179,10 @@ export async function getEvents(input, {
   }
 
   if (!events.length && findLocal) {
+    if (readProviders().zeroCost && !location && !destination.name.includes(",")) {
+      return failure(ticketmasterFailure ?? new ApiError(502, "location_not_found",
+        "The local event inventory requires resolved coordinates or a qualified city name."));
+    }
     try {
       const clock = calendar(input.timeZone);
       const [city, ...qualifiers] = destination.name.split(",");

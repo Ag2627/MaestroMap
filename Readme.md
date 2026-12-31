@@ -41,7 +41,7 @@ Open `http://localhost:5173`. The local backend waits for MongoDB before opening
 | Maps, Routes, and Places | `GOOGLE_MAPS_API_KEY` is the server key for Google Routes and Places. `VITE_GOOGLE_MAPS_API_KEY` is a separate HTTP-referrer-restricted browser key for Maps JavaScript and Places. Google Places photos are served through the API. |
 | Weather and events | `OPENWEATHER_API_KEY` enables forecast and geocoding. `TICKETMASTER_API_KEY` enables external event search when geocoding is configured. Events can also be read from MongoDB. |
 | Nearby places and AI generation | `OPENTRIP_API_KEY` enables OpenTripMap. `GEMINI_API_KEY` enables AI-assisted itinerary features when allowed by configuration. |
-| Lodging and flight lookups | `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` enable the Amadeus test API. `TRAVELPAYOUTS_TOKEN` enables the flight lookup endpoint. |
+| Lodging and flight lookups | Use supplied lodging costs in the planner. The Amadeus Self-Service endpoints report retirement. Optional cached flight search uses `TRAVELPAYOUTS_TOKEN`. |
 | Google Calendar | `VITE_GOOGLE_CLIENT_ID` is the public Google OAuth web client ID. Enable Calendar, register the frontend origin and configure the app-created calendar scope. See [saved trips and Calendar export](docs/trip-persistence-calendar.md). |
 
 Only configure providers for features you plan to use. Vite publishes `VITE_` variables in the browser bundle. Keep backend credentials in the server environment. On Vercel, set backend configuration on the Server project and frontend build variables on the Client project. The Server project still uses `server.js` as its serverless entry point and connects to MongoDB on the first request that needs application readiness.
@@ -116,7 +116,7 @@ Weather, Maps and Events use reusable services, and Weather and Ticketmaster sha
 
 ## Phase 04 local MCP
 
-Run `npm run mcp:demo` from `Server` to discover and invoke the Weather, Maps and Events tools over stdio using offline fixtures. [MCP architecture and setup](docs/mcp-architecture.md) describes independent stdio and authenticated trip planning.
+Run `npm run mcp:demo` from `Server` to discover and invoke all five travel tools over stdio using offline fixtures. [MCP architecture and setup](docs/mcp-architecture.md) describes independent stdio and authenticated trip planning.
 
 # 🧭 Problem It Solves
 
@@ -235,3 +235,11 @@ Send `budgetOptions` or `totalBudget` to include a budget result in trip plannin
 ## Phase 07 Itinerary Agent
 
 Send `itineraryOptions` with dated planning input for a context-aware itinerary. The default scheduler is deterministic. See [itinerary configuration and evidence limits](docs/itinerary-agent.md) and run `npm run mcp:demo` in `Server` for fictional five-tool results.
+
+## Unified planner
+
+Use the dashboard to plan, save and export a dated trip. See the [unified planner workflow and verification guide](docs/unified-planner.md).
+
+### Zero-cost providers
+
+Set `TRAVEL_PROVIDER_PROFILE=zero_cost` to use Open-Meteo and openrouteservice with MongoDB-backed provider quotas. See the [setup, eligibility and smoke-test guide](docs/zero-cost-providers.md).

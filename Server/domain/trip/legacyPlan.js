@@ -31,6 +31,9 @@ export function toLegacyWeather(result) {
   const location = result.resolvedDestination;
   return {
     agent: "WeatherAgent", status: "success",
+    ...(result.sources.some(({ provider }) => provider === "Open-Meteo") && {
+      warnings: result.warnings, ...(result.status !== "success" && { message: result.reason.message }),
+    }),
     data: {
       location: location ? {
         name: location.name, lat: location.coordinates.latitude, lon: location.coordinates.longitude,
@@ -69,7 +72,7 @@ function formatRoute(route) {
 
 // Existing INR driving heuristic, expressed in minor units before projecting into the legacy API.
 function legacyDrivingEstimate(route, currency) {
-  if (currency !== "INR" || route?.transportMode !== "DRIVE" || route.distanceMeters === null) return null;
+  if (currency !== "INR" || route?.source.provider === "openrouteservice" || route?.transportMode !== "DRIVE" || route.distanceMeters === null) return null;
   const amountMinor = Math.round(route.distanceMeters / 1000 * 12) * 100;
   if (!Number.isSafeInteger(amountMinor)) return null;
   return { amountMinor, currency, priceType: "estimate", scope: "party" };
@@ -82,8 +85,11 @@ export function toLegacyPlan(context) {
   const agentStatuses = Object.fromEntries(Object.entries(agents).map(([key, result]) => [key, legacyAgentStatus(result)]));
   if (!results.some(usable)) {
     const failures = results.filter((result) => result.status === "failure");
-    const code = failures.every((result) => result.reason.code === "configuration_missing") ? "configuration_missing"
-      : failures.some((result) => result.reason.code === "provider_timeout") ? "provider_timeout" : "provider_failure";
+    const codes = failures.map(({ reason }) => reason.code);
+    const code = codes.includes("provider_quota_exhausted") ? "provider_quota_exhausted"
+      : codes.includes("provider_quota_unavailable") ? "provider_quota_unavailable"
+      : codes.every((code) => code === "configuration_missing") ? "configuration_missing"
+      : codes.includes("provider_timeout") ? "provider_timeout" : "provider_failure";
     return { success: false, code, agentStatuses,
       ...(context.results.budget && { budget: context.results.budget }),
       ...(context.results.itinerary && { itinerary: context.results.itinerary }),

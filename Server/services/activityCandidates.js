@@ -3,6 +3,8 @@ import { getPlaces, sortPlaces } from "../agents/GooglePlaces.js";
 import { readEnv } from "../config/env.js";
 import { activityCandidate } from "../domain/trip/itineraryContracts.js";
 import { collectedSource } from "../domain/trip/results.js";
+import { readProviders } from "../config/providers.js";
+import { openTripMapAttribution, searchOpenTripMap } from "./openTripMap.js";
 import { providerDeadline } from "../utils/providerHttp.js";
 
 const types = { tourist_attraction: "attraction", museum: "attraction", restaurant: "meal", lodging: "accommodation" };
@@ -40,8 +42,18 @@ function mapPlace(row, type, source) {
 }
 
 export async function discoverActivityCandidates({ coordinates, supplied = [], lodgingCovered = false }, {
-  signal, places = getPlaces, key = readEnv("GOOGLE_MAPS_API_KEY"),
+  signal, places = getPlaces, key = readEnv("GOOGLE_MAPS_API_KEY"), openPlaces = searchOpenTripMap,
 } = {}) {
+  if (readProviders().zeroCost) {
+    if (!coordinates || !readEnv("OPENTRIP_API_KEY")) return { candidates: [], warnings: ["OpenTripMap discovery needs a destination point and a configured key."] };
+    const rows = await openPlaces({ lat: coordinates.latitude, lon: coordinates.longitude, limit: 12 }, { signal });
+    const source = collectedSource("OpenTripMap", "poi_radius");
+    const candidates = rows.map((row) => ({
+      id: "opentripmap:" + row.xid, title: row.name.slice(0, 160), kind: "attraction", evidence: "provider", source,
+      location: { name: row.name.slice(0, 160), coordinates: { latitude: row.location.lat, longitude: row.location.lng } },
+    })).filter((row) => !activityCandidate.validate(row, { convert: false }).error);
+    return { candidates: [...new Map(candidates.map((row) => [row.id, row])).values()], warnings: [openTripMapAttribution] };
+  }
   if (!coordinates || !key) return { candidates: [], warnings: ["Places discovery needs destination coordinates and Google Places configuration."] };
   const groups = Object.keys(types).filter((type) => {
     if (type === "lodging" && lodgingCovered) return false;

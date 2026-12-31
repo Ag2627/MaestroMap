@@ -135,9 +135,8 @@ function parseDuration(value) {
   return Number.isFinite(seconds) && seconds <= Number.MAX_SAFE_INTEGER ? seconds : null;
 }
 
-export function normalizeMaps(result, transportMode) {
+export function normalizeMaps(result, transportMode, source = collectedSource("Google Maps", "routes")) {
   if (result.status === "error") return failure(resultBase("maps", []), result);
-  const source = collectedSource("Google Maps", "routes");
   const base = resultBase("maps", [source]);
   const alternatives = result.data.routes.map((route, index) => {
     const distance = route?.distanceMeters;

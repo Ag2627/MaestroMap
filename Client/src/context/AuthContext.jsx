@@ -1,7 +1,6 @@
-import { createContext, useState, useContext, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { AuthContext } from "./useAuth";
 import { SESSION_EXPIRED_EVENT } from "../lib/api";
-
-const AuthContext = createContext(null);
 
 function readSession() {
   const token = localStorage.getItem("token");
@@ -39,8 +38,4 @@ export function AuthProvider({ children }) {
   };
 
   return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth() {
-  return useContext(AuthContext);
 }

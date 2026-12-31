@@ -1,6 +1,6 @@
 # Phase 07 Context-Aware Itinerary Agent
 
-The dated planner lives in `Server/agents/ItineraryPlanner.js`. It returns the existing Phase 02 itinerary agent envelope. The authenticated planner adds it to `tripPlan.itinerary` when `itineraryOptions` is present. The standalone route, saved records and Calendar export use the existing relative itinerary format.
+The dated planner lives in `Server/agents/ItineraryPlanner.js`. It returns the existing Phase 02 itinerary agent envelope. The authenticated planner adds it to `tripPlan.itinerary` when `itineraryOptions` is present. The standalone route retains its relative itinerary format. Integrated plans can be saved and exported with dated activities through the [unified planner](unified-planner.md).
 
 ## Audit and architecture
 

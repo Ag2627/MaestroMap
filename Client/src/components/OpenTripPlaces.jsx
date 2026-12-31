@@ -1,7 +1,9 @@
 import toast from "react-hot-toast";
 import { apiFetch } from "../lib/api";
 import { useState, useRef } from "react";
-import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
+import { GoogleMap, Marker, Autocomplete, InfoWindow } from "@react-google-maps/api";
+
+import OptionalMaps from "./OptionalMaps";
 
 const containerStyle = { width: "100%", height: "100%" };
 const defaultCenter = { lat: 20.5937, lng: 78.9629 };
@@ -15,30 +17,26 @@ const HIDDEN_KINDS = [
   "cultural",
 ];
 
-export default function OpenTripPlaces() {
+function OpenTripPlacesContent({ isLoaded }) {
   const [destLatLng, setDestLatLng] = useState(null);
   const [places, setPlaces] = useState([]);
-  const [mapKey, setMapKey] = useState(0);
+  const [coordinates, setCoordinates] = useState({ latitude: "", longitude: "" });
+  const [busy, setBusy] = useState(false);
   const [radius, setRadius] = useState(5000);
   const [selectedPlace, setSelectedPlace] = useState(null);
 
   const destAutoRef = useRef(null);
   const mapRef = useRef(null);
 
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries: ["places"],
-  });
-
   const handleSearch = async () => {
-    const place = destAutoRef.current?.getPlace();
-    if (!place?.geometry) {
-      alert("Select a valid destination from autocomplete");
+    const place = isLoaded && destAutoRef.current?.getPlace();
+    const lat = place?.geometry ? place.geometry.location.lat() : Number.parseFloat(coordinates.latitude);
+    const lon = place?.geometry ? place.geometry.location.lng() : Number.parseFloat(coordinates.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      toast.error(isLoaded ? "Select a destination from the suggestions." : "Enter a valid latitude and longitude.");
       return;
     }
-
-    const lat = place.geometry.location.lat();
-    const lon = place.geometry.location.lng();
+    setBusy(true);
 
     setDestLatLng({ lat, lng: lon });
     setSelectedPlace(null);
@@ -58,30 +56,23 @@ export default function OpenTripPlaces() {
       });
 
       const data = await res.json();
-      if (!Array.isArray(data)) {
-        alert("Unexpected response from server");
-        setPlaces([]);
-        return;
-      }
+      if (!res.ok) throw new Error(data.message ?? "Attractions are unavailable.");
+      if (!Array.isArray(data)) throw new Error("Unexpected attractions response.");
 
       const formatted = data
         .map((p) => {
-          if (!p.location || !p.address || typeof p.address !== "object") return null;
+          if (!p.location) return null;
           const plat = Number(p.location.lat);
           const plon = Number(p.location.lon);
           if (Number.isNaN(plat) || Number.isNaN(plon)) return null;
 
-          const vals = Object.values(p.address).filter(Boolean);
-          if (vals.length === 0) return null;
-
-          const address = vals.join(", ");
+          const address = Object.values(p.address ?? {}).filter(Boolean).join(", ");
 
           return { ...p, location: { lat: plat, lng: plon }, address };
         })
         .filter(Boolean);
 
       setPlaces(formatted);
-      setMapKey((k) => k + 1);
 
       if (mapRef.current && formatted.length > 0) {
         const bounds = new window.google.maps.LatLngBounds();
@@ -92,6 +83,8 @@ export default function OpenTripPlaces() {
     } catch (err) {
       toast.error(err.message);
       setPlaces([]);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -102,8 +95,6 @@ export default function OpenTripPlaces() {
       mapRef.current.setZoom(16);
     }
   };
-
-  if (!isLoaded) return <div>Loading...</div>;
 
   return (
     <div className="flex h-screen">
@@ -129,21 +120,27 @@ export default function OpenTripPlaces() {
         />
 
         {/* Autocomplete */}
-        <Autocomplete onLoad={(auto) => (destAutoRef.current = auto)}>
+        {isLoaded ? <Autocomplete onLoad={(auto) => (destAutoRef.current = auto)}>
           <input
             type="text"
             placeholder="Enter destination (select suggestion)"
             className="w-full p-2 mb-3 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-        </Autocomplete>
+        </Autocomplete> : Object.keys(coordinates).map((field) => <label key={field} className="block text-sm capitalize">
+          {field}<input type="number" value={coordinates[field]} step="any"
+            onChange={(event) => setCoordinates({ ...coordinates, [field]: event.target.value })}
+            className="w-full p-2 mb-3 border rounded-md" />
+        </label>)}
 
         <button
           onClick={handleSearch}
+          disabled={busy}
           className="w-full py-2 mb-4 bg-blue-600 text-white font-semibold rounded-md hover:bg-blue-700 transition"
         >
-          Find Places
+          {busy ? "Finding places..." : "Find Places"}
         </button>
 
+        {places[0]?.attribution && <p className="mb-2 text-xs text-gray-600">{places[0].attribution}</p>}
         {/* Places List */}
         <div>
           {places.length === 0 && <div className="text-gray-500 text-sm">No places yet</div>}
@@ -171,7 +168,7 @@ export default function OpenTripPlaces() {
 
       {/* Map */}
       <div className="flex-1">
-        <GoogleMap
+        {isLoaded && <GoogleMap
           mapContainerStyle={containerStyle}
           center={destLatLng || defaultCenter}
           zoom={destLatLng ? 12 : 5}
@@ -227,8 +224,12 @@ export default function OpenTripPlaces() {
   </InfoWindow>
 )}
 
-        </GoogleMap>
+        </GoogleMap>}
       </div>
     </div>
   );
+}
+
+export default function OpenTripPlaces() {
+  return <OptionalMaps>{(isLoaded) => <OpenTripPlacesContent isLoaded={isLoaded} />}</OptionalMaps>;
 }

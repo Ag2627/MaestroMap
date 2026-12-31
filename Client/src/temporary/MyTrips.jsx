@@ -1,6 +1,6 @@
 import { apiFetch, listSavedTrips } from "../lib/api";
 import React, { useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 

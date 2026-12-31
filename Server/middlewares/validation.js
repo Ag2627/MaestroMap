@@ -43,7 +43,7 @@ export const requestSchemas = {
     travelType: Joi.string().valid("single", "solo", "couple", "family", "friends", "adventure", "business").required(),
   }),
   generate: Joi.object({
-    destination: Joi.object({ name: text().required(), lat, lng: longitude }).required(),
+    destination: Joi.object({ name: text().required(), lat: lat.optional(), lng: longitude.optional() }).and("lat", "lng").required(),
     days: bounded(7).required(),
     importType: Joi.string().valid("cheap", "intermediate", "luxury").default("intermediate"),
   }),

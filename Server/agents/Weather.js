@@ -1,3 +1,5 @@
+import { readProviders } from "../config/providers.js";
+import { openMeteoWeather } from "../services/openMeteo.js";
 import { ApiError } from "../utils/apiError.js";
 import { calendar, shiftDate } from "../domain/trip/calendar.js";
 import { inclusiveTripDays } from "../domain/trip/primitives.js";
@@ -47,7 +49,7 @@ function monthlyDays(list, dates) {
 
 export async function getWeather({ destination, startDate, endDate, timeZone }, {
   signal = AbortSignal.timeout(providerDeadline()), resolution,
-  resolve = resolveLocation, http = providerHttp, getKey = openWeatherKey, now = Date.now,
+  resolve = resolveLocation, http = providerHttp, getKey = openWeatherKey, now = Date.now, provider = readProviders().weather,
 } = {}) {
   const count = inclusiveTripDays(startDate, endDate);
   const dates = Array.from({ length: count }, (_, index) => shiftDate(startDate, index));
@@ -57,8 +59,8 @@ export async function getWeather({ destination, startDate, endDate, timeZone }, 
   const fail = (error) => normalizeWeather({ ...agentFailure("WeatherAgent", error), metadata }, count, resolved);
 
   try {
-    const appid = getKey();
-    if (!appid) {
+    const appid = provider === "open_weather" ? getKey() : undefined;
+    if (provider === "open_weather" && !appid) {
       return fail(new ApiError(503, "configuration_missing", "Missing configuration: OPENWEATHER_API_KEY."));
     }
     const lookup = await (resolution ?? resolve(destination, { signal: geocodingSignal(signal), http, getKey }));
@@ -71,6 +73,10 @@ export async function getWeather({ destination, startDate, endDate, timeZone }, 
     if (lookup.status !== "resolved") return fail(new ApiError(502, lookup.reason.code, lookup.reason.message));
 
     resolved = lookup.location;
+    if (provider === "open_meteo") {
+      metadata.sources.push(collectedSource("Open-Meteo", "daily_forecast"));
+      return success(await openMeteoWeather({ point: resolved.coordinates, startDate, endDate, timeZone, now, http, signal, metadata }));
+    }
     const { latitude: lat, longitude: lon } = resolved.coordinates;
     const baseOptions = { params: { lat, lon, appid, units: "metric" }, signal, mapStatus: productError };
     const today = calendar(timeZone).dateAt(now());

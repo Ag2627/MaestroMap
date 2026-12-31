@@ -2,7 +2,7 @@ import { apiFetch } from "../lib/api";
 // src/pages/TripDetails.js
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import ItineraryDisplay from './ItineraryDisplay'; // Import the reusable component
 import SavedPlanDetails from "./SavedPlanDetails";
 import CalendarExport from "./CalendarExport";

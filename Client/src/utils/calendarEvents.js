@@ -117,7 +117,7 @@ function legacyDays(days, startDate) {
       visits.slice(0, 6).forEach((visit, order) => {
         const title = text(typeof visit === "string" ? visit : visit?.name, 240);
         if (title && !/^(free time|no suggestion available)$/i.test(title)) {
-          activities.push({ title, referenceId: "legacy:" + index + ":" + period + ":" + order + ":" + title });
+          activities.push({ title, source: visit?.source, referenceId: "legacy:" + index + ":" + period + ":" + order + ":" + title });
         }
       });
     }
@@ -140,8 +140,13 @@ export function calendarPreview(trip, { timeZone, startDate, allDay = false, rem
       const title = text(activity.title, 240);
       if (!referenceId || !title) continue;
       const key = JSON.stringify([date, referenceId]);
-      const bounds = eventBounds(activity, date, clock, zone, allDay);
       const row = { key, title, date, timing: activity.schedule ?? null };
+      if (/^(ticketmaster|google places|open ?trip ?map)$/i.test(activity.source?.provider ?? "") ||
+          (activity.source?.provider === "Google Maps" && activity.source.dataset === "nearby_search")) {
+        rows.push({ ...row, skipped: "Provider listing is available in MaestroMap only." });
+        continue;
+      }
+      const bounds = eventBounds(activity, date, clock, zone, allDay);
       if (bounds.skipped) {
         rows.push({ ...row, skipped: bounds.skipped });
         continue;

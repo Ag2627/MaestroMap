@@ -1,10 +1,9 @@
 import { apiFetch } from "../lib/api";
 import { useState, useRef } from "react";
-import { Autocomplete, useJsApiLoader } from "@react-google-maps/api";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { Link } from "react-router-dom"; // Use Link for navigation
 
-const libraries = ["places"];
+import OptionalMaps, { OptionalAutocomplete } from "./OptionalMaps";
 
 // No changes are needed in the RouteDetailsCard component
 const RouteDetailsCard = ({ route, costDetails, origin, destination, isActive, onClick }) => {
@@ -52,10 +51,11 @@ const RouteDetailsCard = ({ route, costDetails, origin, destination, isActive, o
             {origin} → {destination}
           </p>
           <p className="text-lg font-bold text-green-700">
-            Est. Cost: ₹{costDetails.minCost} - ₹{costDetails.maxCost}
+            {costDetails ? "Road-based estimate INR " + costDetails.minCost + " to " + costDetails.maxCost
+              : "Fare unavailable. Add cost evidence in the trip planner for a budget estimate."}
           </p>
           <p className="text-xs text-gray-600">
-            Distance: <b>{(route.distance / 1000).toFixed(1)} km</b> | Duration: <b>{route.duration}</b>
+            Distance: <b>{Number.isFinite(route.distance) ? (route.distance / 1000).toFixed(1) + " km" : "Unavailable"}</b> | Duration: <b>{route.duration}</b>
           </p>
         </div>
         <div className="text-right pl-2 flex flex-col items-end">
@@ -82,7 +82,7 @@ const RouteDetailsCard = ({ route, costDetails, origin, destination, isActive, o
             </div>
         </div>
       </div>
-      {isDetailsVisible && (
+      {isDetailsVisible && costDetails && (
         <div className="mt-2 pt-2 border-t border-dashed">
           {renderCostBreakdown()}
         </div>
@@ -92,10 +92,11 @@ const RouteDetailsCard = ({ route, costDetails, origin, destination, isActive, o
 };
 
 
-export default function CostEstimator() {
+function CostEstimatorContent({ isLoaded }) {
   const [mode, setMode] = useState("PERSONAL");
   const [subMode, setSubMode] = useState("4W");
   const [routes, setRoutes] = useState([]);
+  const [attribution, setAttribution] = useState(null);
   const [isLoadingRoutes, setIsLoadingRoutes] = useState(false);
   const [activeRoute, setActiveRoute] = useState(null);
   const [searchQuery, setSearchQuery] = useState({ origin: "", destination: "" });
@@ -105,13 +106,9 @@ export default function CostEstimator() {
   const destRef = useRef(null);
   const { user } = useAuth(); // Get user from context
 
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries,
-  });
 
   const formatDuration = (durationString) => {
-    const seconds = parseInt(durationString.slice(0, -1));
+    const seconds = Number.parseInt(durationString ?? "", 10);
     if (isNaN(seconds)) return "N/A";
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
@@ -129,7 +126,7 @@ export default function CostEstimator() {
     const breakdown = {};
 
     switch (mode) {
-      case "PERSONAL":
+      case "PERSONAL": {
         const fuelPrice = 105;
         if (subMode === "4W") {
           breakdown.tollCost = Math.max(50, Math.floor(distanceKm / 60) * 120);
@@ -140,12 +137,14 @@ export default function CostEstimator() {
           baseCost = breakdown.fuelCost;
         }
         break;
-      case "TRANSIT":
+      }
+      case "TRANSIT": {
         breakdown.baseFare = subMode === "BUS" ? 20 : subMode === "SLEEPER" ? 80 : 150;
         const costPerKm = subMode === "BUS" ? 2.5 : subMode === "SLEEPER" ? 0.45 : 1.6;
         breakdown.distanceCost = Math.round(distanceKm * costPerKm);
         baseCost = breakdown.baseFare + breakdown.distanceCost;
         break;
+      }
       case "CAR_BOOKING":
         breakdown.baseFare = 80;
         breakdown.tollCost = Math.max(30, Math.floor(distanceKm / 50) * 80);
@@ -168,17 +167,20 @@ export default function CostEstimator() {
     setIsLoadingRoutes(true);
     setError(null);
     setRoutes([]);
+    setAttribution(null);
     try {
       const res = await apiFetch(`/trip/find`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ origin, destination, travelMode: "DRIVE" }),
+        body: JSON.stringify({ origin, destination, travelMode: mode === "TRANSIT" ? "TRANSIT" : subMode === "BIKE" ? "TWO_WHEELER" : "DRIVE" }),
       });
 
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message ?? "Routes are unavailable.");
+      setAttribution(data.attribution ?? null);
 
       if (data.routes?.length > 0) {
-        const decodedRoutes = data.routes.filter(r => r.polyline?.encodedPolyline).slice(0, 3).map((r, idx) => ({
+        const decodedRoutes = data.routes.slice(0, 3).map((r, idx) => ({
           id: idx,
           distance: r.distanceMeters,
           duration: formatDuration(r.duration),
@@ -238,7 +240,6 @@ export default function CostEstimator() {
   const inputStyle = "w-full p-3 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-400 transition-colors duration-200";
   const labelStyle = "font-medium text-gray-700 flex items-center gap-2";
 
-  if (!isLoaded) return <div className="flex justify-center items-center h-screen font-bold text-orange-600">Loading Maps...</div>;
 
   // --- RENDER-GATE: If no user, show login prompt ---
   if (!user) {
@@ -277,11 +278,11 @@ export default function CostEstimator() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="space-y-2">
                 <label className={labelStyle}>📍 Origin</label>
-                <Autocomplete><input type="text" placeholder="Enter Origin" ref={originRef} className={inputStyle} /></Autocomplete>
+                <OptionalAutocomplete ready={isLoaded}><input type="text" placeholder="Enter Origin" ref={originRef} className={inputStyle} /></OptionalAutocomplete>
               </div>
               <div className="space-y-2">
                 <label className={labelStyle}>🏁 Destination</label>
-                <Autocomplete><input type="text" placeholder="Enter Destination" ref={destRef} className={inputStyle} /></Autocomplete>
+                <OptionalAutocomplete ready={isLoaded}><input type="text" placeholder="Enter Destination" ref={destRef} className={inputStyle} /></OptionalAutocomplete>
               </div>
               <div className="space-y-2">
                 <label className={labelStyle}>⚙️ Mode</label>
@@ -343,11 +344,12 @@ export default function CostEstimator() {
             <div className="p-6">
                <h2 className="text-2xl font-bold text-gray-800 mb-4">💰 Estimated Routes for {searchQuery.origin} to {searchQuery.destination}</h2>
               <div className="flex flex-col gap-4">
+                {attribution && <p className="text-sm text-gray-600">{attribution}</p>}
                 {routes.map((route) => (
                   <RouteDetailsCard
                     key={route.id}
                     route={route}
-                    costDetails={calculateCost(route.distance, mode, subMode)}
+                    costDetails={!attribution && mode !== "TRANSIT" && Number.isFinite(route.distance) ? calculateCost(route.distance, mode, subMode) : null}
                     origin={searchQuery.origin}
                     destination={searchQuery.destination}
                     isActive={activeRoute === route.id}
@@ -361,4 +363,7 @@ export default function CostEstimator() {
       </div>
     </div>
   );
+}
+export default function CostEstimator() {
+  return <OptionalMaps>{(isLoaded) => <CostEstimatorContent isLoaded={isLoaded} />}</OptionalMaps>;
 }

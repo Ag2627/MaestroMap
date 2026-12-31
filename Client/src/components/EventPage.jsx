@@ -284,9 +284,10 @@ export default function EventPage() {
   const destinationRef = useRef(null);
   const autocompleteRef = useRef(null);
 
-  const GOOGLE_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
   useEffect(() => {
+    const GOOGLE_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+    if (!GOOGLE_API_KEY || /^<.*>$/.test(GOOGLE_API_KEY)) return;
     if (!window.google) {
       const script = document.createElement("script");
       script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_API_KEY}&libraries=places`;

@@ -1,15 +1,11 @@
 import toast from "react-hot-toast";
 import { useState, useRef } from "react";
-import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
+import { Autocomplete } from "@react-google-maps/api";
+import { Link } from "react-router-dom";
+import OptionalMaps from "./OptionalMaps";
 import { fetchRoutes, calculateCost, getModeIcon } from "./tripUtils";
 
-const libraries = ["places"];
-
-export default function TripDashboard() {
-  const { isLoaded, loadError } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries,
-  });
+function TripDashboardContent({ isLoaded }) {
 
   const [routes, setRoutes] = useState([]);
   const [findingRoutes, setFindingRoutes] = useState(false);
@@ -43,8 +39,7 @@ export default function TripDashboard() {
     }
   };
 
-  if (loadError) return <div>Error loading Google Maps</div>;
-  if (!isLoaded) return <div>Loading Google Maps...</div>;
+  if (!isLoaded) return <p className="p-6">This view requires Google Maps access. <Link className="underline" to="/findroutes">Open the route planner</Link> for typed locations.</p>;
 
   return (
     <div className="flex flex-col gap-2 p-4 w-1/2">
@@ -143,4 +138,8 @@ export default function TripDashboard() {
       </div>
     </div>
   );
+}
+
+export default function TripDashboard() {
+  return <OptionalMaps>{(isLoaded) => <TripDashboardContent isLoaded={isLoaded} />}</OptionalMaps>;
 }

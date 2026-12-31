@@ -1,3 +1,5 @@
+import { readProviders } from "../config/providers.js";
+import { openMeteoLocations } from "./openMeteo.js";
 import { readEnv } from "../config/env.js";
 import { collectedSource, resolvedLocationSchema } from "../domain/trip/results.js";
 import { agentFailure, providerDeadline, providerHttp, upstreamFailure } from "../utils/providerHttp.js";
@@ -11,32 +13,43 @@ export function geocodingSignal(signal, budget = providerDeadline()) {
 }
 
 export async function resolveLocation(input, {
-  signal = geocodingSignal(), http = providerHttp, getKey = openWeatherKey,
+  signal = geocodingSignal(), http = providerHttp, getKey = openWeatherKey, provider = readProviders().geocoding,
 } = {}) {
   const place = namedLocation(input);
   if (place.coordinates) {
+    const location = { ...place, source: collectedSource("user", "supplied_coordinates") };
+    if (resolvedLocationSchema.validate(location, { convert: false }).error) return {
+      status: "failure", sources: [], reason: { code: "location_invalid", message: "Supplied coordinates are invalid." },
+    };
     return {
       status: "resolved",
-      location: { ...place, source: collectedSource("user", "supplied_coordinates") },
+      location,
       sources: [],
     };
   }
 
   const sources = [];
-  const appid = getKey();
-  if (!appid) return {
+  const appid = provider === "open_weather" ? getKey() : undefined;
+  if (provider === "open_weather" && !appid) return {
     status: "failure", sources,
     reason: { code: "configuration_missing", message: "Missing configuration: OPENWEATHER_API_KEY." },
   };
 
   try {
-    const { data } = await http.get("https://api.openweathermap.org/geo/1.0/direct", {
-      params: { q: place.name, limit: 5, appid }, signal,
-    });
-    const source = collectedSource("OpenWeatherMap", "geocoding");
+    let data = provider === "open_meteo" ? await openMeteoLocations(place.name, http, signal)
+      : (await http.get("https://api.openweathermap.org/geo/1.0/direct", {
+        params: { q: place.name, limit: 5, appid }, signal,
+      })).data;
+    const source = provider === "open_meteo" ? collectedSource("GeoNames / Open-Meteo", "geocoding")
+      : collectedSource("OpenWeatherMap", "geocoding");
     sources.push(source);
     if (!Array.isArray(data)) throw upstreamFailure();
 
+    if (provider === "open_meteo") {
+      const name = place.name.split(",")[0].trim().normalize("NFKC").toLowerCase();
+      const exact = data.filter((row) => row?.name?.normalize?.("NFKC").toLowerCase() === name);
+      if (exact.length) data = exact;
+    }
     const unique = new Map();
     for (const row of data) {
       const candidate = {

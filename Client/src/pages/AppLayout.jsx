@@ -1,9 +1,11 @@
 // src/layouts/AppLayout.jsx
 import React from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { HomeButton } from '../components/HomeButton';
 
 const AppLayout = () => {
+  const { pathname } = useLocation();
+  const dashboard = /^\/dashboard\/?$/i.test(pathname);
   return (
     <div>
     
@@ -11,7 +13,7 @@ const AppLayout = () => {
         <Outlet />
       </main>
 
-      <HomeButton />
+      {!dashboard && <HomeButton />}
     </div>
   );
 };

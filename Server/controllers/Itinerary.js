@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
-import { savedPlanVersion } from "../domain/trip/savedPlan.js";
+import { restrictedActivity, retainSnapshotEvidence, savedPlanVersion } from "../domain/trip/savedPlan.js";
 import Itinerary from "../models/Itinerary.js";
 import { ApiError } from "../utils/apiError.js";
 
 export async function saveItinerary(req, res) {
   const { destinationName, itineraryData } = req.body;
-  const saved = await Itinerary.create({ user: req.user.userid, destinationName, itineraryData });
+  const visitFields = ["morning_visits", "afternoon_visits", "morning_experience", "afternoon_indulgence"];
+  const days = itineraryData.map((day) => ({ ...day, ...Object.fromEntries(visitFields
+    .filter((field) => Array.isArray(day[field])).map((field) => [field, day[field].filter((activity) => !restrictedActivity(activity))])) }));
+  const saved = await Itinerary.create({ user: req.user.userid, destinationName, itineraryData: days });
   res.status(201).json({ message: "Itinerary saved successfully!", id: saved._id });
 }
 
@@ -14,7 +17,8 @@ const canonicalKeys = (_key, value) => value && typeof value === "object" && !Ar
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 export async function savePlan(req, res) {
-  const { snapshot, idempotencyKey } = req.body;
+  const { idempotencyKey } = req.body;
+  const snapshot = retainSnapshotEvidence(req.body.snapshot);
   const user = req.user.userid;
   const _id = digest(JSON.stringify(["maestromap-saved-plan", user, idempotencyKey])).slice(0, 24);
   const saveDigest = digest(JSON.stringify(snapshot, canonicalKeys));

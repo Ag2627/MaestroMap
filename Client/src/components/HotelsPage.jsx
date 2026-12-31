@@ -668,7 +668,8 @@ import { apiFetch, resolvePlacePhoto } from "../lib/api";
 import * as React from "react";
 import { format } from "date-fns";
 import { Calendar as CalendarIcon, Search } from "lucide-react";
-import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
+import { GoogleMap, Marker, Autocomplete, InfoWindow } from "@react-google-maps/api";
+import OptionalMaps from "./OptionalMaps";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -680,7 +681,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 
 const MAP_CONTAINER = { width: "100%", height: "500px" };
 
-export function HotelsFormPage({ title, description, buttonText }) {
+function HotelsFormContent({ title, description, buttonText, isLoaded }) {
   const [destination, setDestination] = React.useState("");
   const [startDate, setStartDate] = React.useState(undefined);
   const [endDate, setEndDate] = React.useState(undefined);
@@ -693,11 +694,6 @@ export function HotelsFormPage({ title, description, buttonText }) {
 
   const autocompleteRef = React.useRef(null);
   const mapRef = React.useRef(null);
-
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries: ["places"],
-  });
 
   // Autocomplete
   const onLoadAutocomplete = (auto) => { autocompleteRef.current = auto; };
@@ -744,6 +740,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
       });
 
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Nearby hotels are unavailable.");
       if (!Array.isArray(data) || data.length === 0) {
         setError("No hotels found nearby.");
         return;
@@ -751,7 +748,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
 
       const formatted = data
         .map(h => {
-          if (!h.location?.lat || !h.location?.lng) return null;
+          if (!Number.isFinite(h.location?.lat) || !Number.isFinite(h.location?.lng)) return null;
           return { ...h, location: { lat: Number(h.location.lat), lng: Number(h.location.lng) } };
         })
         .filter(Boolean)
@@ -776,7 +773,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    searchHotels();
+    if (!loading && isLoaded) searchHotels();
   };
 
   const handleHotelClick = (hotel) => {
@@ -808,7 +805,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
     />
   </Autocomplete>
 ) : (
-  <Input placeholder="Loading Google Maps..." disabled />
+  <Input placeholder="Google Maps access is required" disabled />
 )}
           </div>
 
@@ -855,8 +852,8 @@ export function HotelsFormPage({ title, description, buttonText }) {
         </CardContent>
 
         <CardFooter>
-          <Button type="submit" className="w-full bg-orange-600 text-white hover:bg-orange-700">
-            <Search className="mr-2 h-4 w-4" /> {buttonText}
+          <Button type="submit" disabled={loading || !isLoaded} className="w-full bg-orange-600 text-white hover:bg-orange-700">
+            <Search className="mr-2 h-4 w-4" /> {loading ? "Searching..." : (buttonText || "Search hotels")}
           </Button>
         </CardFooter>
       </form>
@@ -1162,3 +1159,7 @@ export function HotelsFormPage({ title, description, buttonText }) {
 
 
 
+
+export function HotelsFormPage(props) {
+  return <OptionalMaps>{(isLoaded) => <HotelsFormContent {...props} isLoaded={isLoaded} />}</OptionalMaps>;
+}

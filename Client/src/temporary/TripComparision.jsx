@@ -1,36 +1,14 @@
 import { apiPost } from "../lib/api";
 import { useState, useRef } from "react";
-import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
-import { useAuth } from "../context/AuthContext";
+import OptionalMaps from "../components/OptionalMaps";
+import { useAuth } from "../context/useAuth";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import TripResult from "./TripResult";
+import PlaceField from "../components/PlaceField";
+import { decimalToInteger as scaledInteger, transportLabels as modes } from "../lib/planner";
 
-const libraries = ["places"];
 const inputClass = "w-full p-3 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-400";
-const modes = {
-  DRIVE: "Drive", TRANSIT: "Public transport", BICYCLE: "Cycle", WALK: "Walk", TWO_WHEELER: "Two-wheeler", FLIGHT: "Fly",
-};
-
-function PlaceField({ name, label, value, onChange, isLoaded, city }) {
-  const autocomplete = useRef(null);
-  const input = <input id={name} className={inputClass} value={value.name} required maxLength={160}
-    onChange={(event) => onChange({ name: event.target.value })} />;
-  return (
-    <div className="space-y-2">
-      <label htmlFor={name} className="font-medium text-gray-700">{label}</label>
-      {isLoaded ? <Autocomplete onLoad={(instance) => { autocomplete.current = instance; }}
-        options={{ ...(city && { types: ["(cities)"] }), fields: ["formatted_address", "geometry", "name"] }}
-        onPlaceChanged={() => {
-          const place = autocomplete.current?.getPlace();
-          const point = place?.geometry?.location;
-          const label = place?.formatted_address || place?.name;
-          if (point && label) onChange({ name: label, coordinates: { latitude: point.lat(), longitude: point.lng() } });
-        }}>{input}</Autocomplete> : input}
-    </div>
-  );
-}
-
 function Field({ label, name, value, change, children, ...props }) {
   return (
     <div className="space-y-2">
@@ -39,16 +17,6 @@ function Field({ label, name, value, change, children, ...props }) {
         : <input id={name} className={inputClass} value={value} onChange={change} {...props} />}
     </div>
   );
-}
-
-function scaledInteger(value, decimals = 2) {
-  if (!value.trim()) return undefined;
-  const pattern = new RegExp("^(\\d+)(?:\\.(\\d{1," + decimals + "}))?$");
-  const [, whole, fraction = ""] = pattern.exec(value.trim()) ?? [];
-  if (!whole || whole.length > 16) throw new Error("Use a non-negative amount within the supported range.");
-  const number = BigInt(whole + fraction.padEnd(decimals, "0"));
-  if (number > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("The entered amount is too large.");
-  return Number(number);
 }
 
 function comparisonRequest({ origin, destinations, fields }) {
@@ -84,9 +52,8 @@ function comparisonRequest({ origin, destinations, fields }) {
   };
 }
 
-export default function TripComparator() {
+function TripComparatorContent({ isLoaded }) {
   const { user } = useAuth();
-  const { isLoaded } = useJsApiLoader({ googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY, libraries });
   const [origin, setOrigin] = useState({ name: "" });
   const [first, setFirst] = useState({ name: "" });
   const [second, setSecond] = useState({ name: "" });
@@ -137,9 +104,9 @@ export default function TripComparator() {
         <form onSubmit={submit} className="shadow-lg bg-white/90 border border-orange-200 rounded-xl p-6">
           <fieldset disabled={isLoading} className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <PlaceField name="origin" label="Origin" value={origin} onChange={setOrigin} isLoaded={isLoaded} />
-              <PlaceField name="destination-a" label="First destination" value={first} onChange={setFirst} isLoaded={isLoaded} city />
-              <PlaceField name="destination-b" label="Second destination" value={second} onChange={setSecond} isLoaded={isLoaded} city />
+              <PlaceField name="origin" label="Origin" value={origin} onChange={setOrigin} isLoaded={isLoaded} inputClass={inputClass} />
+              <PlaceField name="destination-a" label="First destination" value={first} onChange={setFirst} isLoaded={isLoaded} inputClass={inputClass} city />
+              <PlaceField name="destination-b" label="Second destination" value={second} onChange={setSecond} isLoaded={isLoaded} inputClass={inputClass} city />
               <Field {...field("startDate")} label="Start date" type="date" required />
               <Field {...field("endDate")} label="End date" type="date" min={fields.startDate || undefined} required />
               <Field {...field("people")} label="Travellers" type="number" min="1" max="50" step="1" required />
@@ -190,4 +157,8 @@ export default function TripComparator() {
       </div>
     </div>
   );
+}
+
+export default function TripComparator() {
+  return <OptionalMaps>{(isLoaded) => <TripComparatorContent isLoaded={isLoaded} />}</OptionalMaps>;
 }

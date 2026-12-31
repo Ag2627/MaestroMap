@@ -20,7 +20,6 @@ const GOOGLE_TYPES = [
 export default function Hotels() {
   const [destLatLng, setDestLatLng] = useState(null);
   const [places, setPlaces] = useState([]);
-  const [mapKey, setMapKey] = useState(0);
   const [radius, setRadius] = useState(5000);
   const [selectedPlace, setSelectedPlace] = useState(null);
 
@@ -61,7 +60,7 @@ export default function Hotels() {
 
       const data = await res.json();
       if (!Array.isArray(data)) {
-        alert("Unexpected response from server");
+        alert(data.message ?? "Places are unavailable.");
         setPlaces([]);
         return;
       }
@@ -78,7 +77,6 @@ export default function Hotels() {
         .sort((a, b) => (b.reviews || 0) - (a.reviews || 0)); // most reviewed first
 
       setPlaces(formatted);
-      setMapKey((k) => k + 1);
 
       if (mapRef.current && formatted.length > 0) {
         const bounds = new window.google.maps.LatLngBounds();
@@ -100,7 +98,7 @@ export default function Hotels() {
     }
   };
 
-  if (!isLoaded) return <div>Loading...</div>;
+  if (!isLoaded) return <p className="p-6">This Places search needs authorized Google Maps access. The trip planner can use typed destinations and optional OpenTripMap discovery.</p>;
 
   return (
     <div className="flex h-screen">

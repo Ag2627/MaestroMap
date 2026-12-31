@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { requireEnv } from "../config/env.js";
-import { mapsModes } from "../domain/trip/primitives.js";
+import { readProviders, routingModes } from "../config/providers.js";
+import { collectedSource } from "../domain/trip/results.js";
+import { resolveLocation, namedLocation } from "../services/location.js";
+import { openRoutes, orsAttribution } from "../services/openRouteService.js";
 import { normalizeMaps, skippedMaps } from "../domain/trip/providerResults.js";
 import { toLegacyRoutes } from "../domain/trip/legacyPlan.js";
 import { ApiError } from "../utils/apiError.js";
@@ -26,11 +29,33 @@ function identifyRoutes(routes, request) {
 
 export async function getMaps({ origin, destination, transportMode = "DRIVE" }, {
   signal = AbortSignal.timeout(providerDeadline()), http = providerHttp,
+  provider = readProviders().routing, resolve = resolveLocation, resolution, originResolution,
   getKey = () => requireEnv(["GOOGLE_MAPS_API_KEY"]).GOOGLE_MAPS_API_KEY,
 } = {}) {
   if (!origin) return skippedMaps("origin_required", "Origin is required to fetch routes.");
-  if (!mapsModes.includes(transportMode)) {
+  if (!routingModes(provider).includes(transportMode)) {
     return skippedMaps("transport_mode_unavailable", "No requested transport mode is available in the route planner.");
+  }
+  if (provider === "openrouteservice") {
+    const source = collectedSource("openrouteservice", "directions");
+    try {
+      requireEnv(["ORS_API_KEY"]);
+      const point = async (place, cached) => {
+        const given = namedLocation(place).coordinates;
+        if (given) return given;
+        const lookup = await (cached ?? resolve(place, { signal, http }));
+        if (lookup.status === "resolved") return lookup.location.coordinates;
+        throw new ApiError(502, lookup.reason?.code ?? "location_not_found", "A route endpoint could not be resolved to one location.");
+      };
+      const [a, b] = await Promise.all([point(origin, originResolution), point(destination, resolution)]);
+      let routes;
+      try { routes = await openRoutes({ origin: a, destination: b, transportMode }, { http, signal }); }
+      catch (error) { if (error.code !== "no_routes") throw error; routes = []; }
+      const normalized = normalizeMaps({ status: "success", data: { routes: identifyRoutes(routes, { origin: a, destination: b, travelMode: transportMode }) } }, transportMode, source);
+      return { ...normalized, assumptions: [orsAttribution, "Route durations are estimates without live traffic or scheduled transit."] };
+    } catch (error) {
+      return normalizeMaps(agentFailure("MapsAgent", error), transportMode, source);
+    }
   }
   try {
     const request = { origin: waypoint(origin), destination: waypoint(destination), travelMode: transportMode, computeAlternativeRoutes: true };
@@ -65,5 +90,7 @@ export async function getRoutes(origin, destination, travelMode, signal) {
     const status = result.status === "skipped" ? 400 : agentHttpStatus(result.reason.code);
     throw new ApiError(status, result.reason.code, result.reason.message);
   }
-  return toLegacyRoutes(result);
+  const legacy = toLegacyRoutes(result);
+  return result.sources.some(({ provider }) => provider === "openrouteservice")
+    ? { ...legacy, attribution: orsAttribution, warnings: result.assumptions } : legacy;
 }

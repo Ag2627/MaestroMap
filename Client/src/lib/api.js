@@ -21,16 +21,19 @@ export async function apiFetch(path, options = {}) {
     const body = await response.json().catch(() => null);
     const message = body?.message || "The request could not be completed.";
     const retry = response.headers.get("Retry-After");
-    throw new Error(response.status === 429 && retry ? `${message} Retry in ${retry}s.` : message);
+    const error = new Error(response.status === 429 && retry ? `${message} Retry in ${retry}s.` : message);
+    error.status = response.status;
+    error.body = body;
+    throw error;
   }
   return response;
 }
 
-export async function apiPost(path, body) {
+export async function apiPost(path, body, { signal } = {}) {
   const response = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(body), signal,
   });
   return response.json();
 }

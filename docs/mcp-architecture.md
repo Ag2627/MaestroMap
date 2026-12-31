@@ -64,7 +64,7 @@ Run `npm ci` in `Server` when dependencies are absent, then use Node.js 22 to ru
 
 An independent MCP host can set its stdio command to `node` and its arguments to `["/absolute/path/to/Server/mcp/stdio.js", "--fixtures"]`. Set the absolute path for the local repository. Use the Node command directly so npm banners stay off the protocol channel. For a manual startup check, run `node mcp/stdio.js --fixtures` from `Server`. With no host connected it waits on stdin.
 
-Provider access requires explicit `--live`. Provide only the applicable `OPENWEATHER_API_KEY`, `GOOGLE_MAPS_API_KEY`, and `TICKETMASTER_API_KEY`, and optionally `PROVIDER_TIMEOUT_MS` through the host environment. The stdio entry skips automatic loading of Express's `.env`. Name-only Ticketmaster searches also need OpenWeather geocoding. Provider requests can consume account quotas or generate charges. The independent stdio Events tool uses Ticketmaster alone and has no MongoDB connection. The authenticated planner and standalone Express Events retain their MongoDB fallback. Live credentials and provider access require their own verification.
+Live stdio requires explicit `--live` and a `MONGO_URI` for the same provider-quota database used by the web app. It enables shared provider limits even with legacy adapters and exits at startup if quota storage is unavailable. Pass only the configured provider settings through the host environment. The stdio entry does not automatically load Express dotenv. The independent live Events tool queries Ticketmaster when configured. Its MongoDB connection is for quota state and does not enable local event inventory. See [provider profiles and limits](zero-cost-providers.md).
 
 ## Authenticated trip planning
 

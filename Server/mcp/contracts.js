@@ -37,7 +37,13 @@ function describeOutput(node) {
   if (!node || typeof node !== "object") return node;
   const typed = node.anyOf?.filter((option) => Object.keys(option).length !== 0);
   if (typed?.length === 1 && node.anyOf.length > 1) return describeOutput(typed[0]);
-  return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, describeOutput(value)]));
+  const projected = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, describeOutput(value)]));
+  // Joi puts null in the type union but omits it from the valid-value enum.
+  if (Array.isArray(projected.type) && projected.type.includes("null") &&
+      Array.isArray(projected.enum) && !projected.enum.includes(null)) {
+    projected.enum = [...projected.enum, null];
+  }
+  return projected;
 }
 
 export function inputContract(schema) {

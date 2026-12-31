@@ -1,11 +1,11 @@
 import React from 'react';
 import { Button } from './ui/button';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 
 
-const LandingPage = ({ onLogin }) => {
+const LandingPage = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 

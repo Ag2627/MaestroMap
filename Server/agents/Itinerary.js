@@ -1,7 +1,10 @@
 import Joi from "joi";
+import { readProviders } from "../config/providers.js";
 import { ApiError } from "../utils/apiError.js";
 import { requireEnv } from "../config/env.js";
 import { asProviderError, providerDeadline, upstreamFailure } from "../utils/providerHttp.js";
+import { openTripMapAttribution } from "../services/openTripMap.js";
+import { resolveLocation } from "../services/location.js";
 import { discoverActivityCandidates } from "../services/activityCandidates.js";
 import { generateItineraryJson } from "../services/geminiItinerary.js";
 
@@ -9,12 +12,13 @@ const selectionSchema = Joi.object({
   ids: Joi.array().items(Joi.string().max(12)).min(1).max(24).unique().required(),
 }).required();
 
-function projectLegacy(days, catalogue, style) {
+function projectLegacy(days, catalogue, style, showProvenance = false) {
   const attractions = catalogue.filter(({ kind }) => kind === "attraction");
   const lodging = catalogue.find(({ kind }) => kind === "accommodation");
   const meals = catalogue.filter(({ kind }) => kind === "meal");
   const meal = (index, time) => ({ time, name: meals.length ? meals[index % meals.length].title : "No suggestion available" });
-  const visit = ({ title }) => ({ name: title, description: "Suggested visit. Confirm opening hours before travelling." });
+  const visit = ({ title, source }) => ({ name: title, description: "Suggested visit. Confirm opening hours before travelling.",
+    ...(showProvenance && { source }) });
   return Array.from({ length: days }, (_, index) => {
     const queue = attractions.slice(index * 2, index * 2 + 2);
     const morning = queue.slice(0, 1).map(visit);
@@ -41,13 +45,27 @@ export const generateItinerary = async (req, res) => {
   const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(providerDeadline())]);
 
   try {
-    requireEnv(["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY"]);
-    const { candidates } = await discoverActivityCandidates({
-      coordinates: { latitude: destination.lat, longitude: destination.lng },
-    }, { signal });
+    const { zeroCost } = readProviders();
+    if (!zeroCost) requireEnv(["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY"]);
+    let coordinates = destination.lat == null ? null : { latitude: destination.lat, longitude: destination.lng };
+    if (!coordinates) {
+      if (!zeroCost) throw new ApiError(400, "coordinates_required", "Select a destination with coordinates.");
+      requireEnv(["OPENTRIP_API_KEY"]);
+      const lookup = await resolveLocation({ name: destination.name }, { signal });
+      if (lookup.status !== "resolved") {
+        throw new ApiError(lookup.status === "failure" ? 502 : 400, lookup.reason.code, lookup.reason.message);
+      }
+      coordinates = lookup.location.coordinates;
+    }
+    const { candidates } = await discoverActivityCandidates({ coordinates }, { signal });
     if (!candidates.some(({ kind }) => kind === "attraction")) {
       signal.throwIfAborted();
       throw new ApiError(404, "insufficient_places", "Could not find enough attractions to generate an itinerary.");
+    }
+    if (zeroCost) {
+      if (!cancellation.signal.aborted) res.json({ itinerary: projectLegacy(days, candidates, importType, true),
+        attribution: openTripMapAttribution });
+      return;
     }
     const entries = candidates.map((candidate, index) => ({ id: "c" + (index + 1), candidate }));
     const selection = await generateItineraryJson({

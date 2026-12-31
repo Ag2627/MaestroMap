@@ -1,7 +1,9 @@
 import toast from "react-hot-toast";
 import { apiFetch, resolvePlacePhoto } from "../lib/api";
 import { useState, useRef } from "react";
-import { GoogleMap, Marker, useJsApiLoader, Autocomplete, InfoWindow } from "@react-google-maps/api";
+import { GoogleMap, Marker, Autocomplete, InfoWindow } from "@react-google-maps/api";
+
+import OptionalMaps from "./OptionalMaps";
 
 const containerStyle = { width: "100%", height: "100%" };
 const defaultCenter = { lat: 20.5937, lng: 78.9629 }; // India center
@@ -16,20 +18,14 @@ const GOOGLE_TYPES = [
   "stadium"
 ];
 
-export default function GooglePlaces() {
+function GooglePlacesContent({ isLoaded }) {
   const [destLatLng, setDestLatLng] = useState(null);
   const [places, setPlaces] = useState([]);
-  const [mapKey, setMapKey] = useState(0);
   const [radius, setRadius] = useState(5000);
   const [selectedPlace, setSelectedPlace] = useState(null);
 
   const destAutoRef = useRef(null);
   const mapRef = useRef(null);
-
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
-    libraries: ["places"],
-  });
 
   const handleSearch = async () => {
     const place = destAutoRef.current?.getPlace();
@@ -77,7 +73,6 @@ export default function GooglePlaces() {
         .sort((a, b) => (b.reviews || 0) - (a.reviews || 0)); // most reviewed first
 
       setPlaces(formatted);
-      setMapKey((k) => k + 1);
 
       if (mapRef.current && formatted.length > 0) {
         const bounds = new window.google.maps.LatLngBounds();
@@ -99,7 +94,7 @@ export default function GooglePlaces() {
     }
   };
 
-  if (!isLoaded) return <div>Loading...</div>;
+  if (!isLoaded) return <p className="p-6">This Places search requires Google Maps access. Use the planner or OpenTripMap to explore without Google Maps.</p>;
 
   return (
     <div className="flex h-screen">
@@ -218,4 +213,8 @@ export default function GooglePlaces() {
       </div>
     </div>
   );
+}
+
+export default function GooglePlaces() {
+  return <OptionalMaps>{(isLoaded) => <GooglePlacesContent isLoaded={isLoaded} />}</OptionalMaps>;
 }

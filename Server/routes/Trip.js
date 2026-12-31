@@ -2,6 +2,7 @@ import express from "express";
 import { getTopHotelPriceRange } from "../controllers/hotelController.js";
 import { fetchCityCode } from "../controllers/cityCodeController.js";
 import { compareTripDestinations } from "../controllers/Comparison.js";
+import { plannerCapabilities } from "../domain/trip/plannerView.js";
 import { orchestrateTrip } from "../controllers/Orchestrator.js";
 import { getFlightCost } from "../agents/flightService.js";
 import { findBestRoutes } from "../agents/Routes.js";
@@ -23,6 +24,7 @@ export default function tripRoutes(limit) {
   const userId = (req) => req.user.userid;
   router.post("/compare", protect, validate(schema.destinationComparison), limit("provider", userId, 2), compareTripDestinations);
 
+  router.get("/planner-capabilities", protect, (_req, res) => res.set("Cache-Control", "no-store").json(plannerCapabilities()));
   router.use(protect, limit("provider", userId));
   router.post("/plan", validate(schema.plan), orchestrateTrip);
   router.post("/weather", validate(schema.datedDestination), TripWeather);
